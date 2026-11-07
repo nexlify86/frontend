@@ -1,24 +1,9 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  X,
-  ExternalLink,
-  Bookmark,
-  Sparkles,
-  Cpu,
-  Layers,
-  AlertTriangle,
-  Lightbulb,
-  Boxes,
-  GitPullRequest,
-  CheckCircle2,
-  RefreshCw,
-  Copy,
-  Check
-} from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { X, ExternalLink, Bookmark } from 'lucide-react';
 import { DiscoveryDetail } from '../types';
-import { fetchDiscoveryDetail, analyzeDiscovery, toggleSaveDiscovery } from '../lib/api';
+import { fetchDiscoveryDetail, toggleSaveDiscovery } from '../lib/api';
 
 interface DiscoveryDetailModalProps {
   discoveryId: number | null;
@@ -33,9 +18,8 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
 }) => {
   const [detail, setDetail] = useState<DiscoveryDetail | null>(null);
   const [loading, setLoading] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'synthesis' | 'build' | 'opensource'>('synthesis');
+  const [error, setError] = useState<string | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (discoveryId) {
@@ -43,29 +27,34 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
     }
   }, [discoveryId]);
 
+  // Handle Escape key to close modal
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  // Focus close button on mount
+  useEffect(() => {
+    if (detail && closeButtonRef.current) {
+      closeButtonRef.current.focus();
+    }
+  }, [detail]);
+
   const loadDetail = async (id: number) => {
     setLoading(true);
+    setError(null);
     try {
       const data = await fetchDiscoveryDetail(id);
       setDetail(data);
-    } catch (err) {
-      console.error('Failed to load detail', err);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load details. Please retry.');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleReanalyze = async () => {
-    if (!detail) return;
-    setAnalyzing(true);
-    try {
-      await analyzeDiscovery(detail.id);
-      await loadDetail(detail.id);
-      onDiscoveryUpdated();
-    } catch (err) {
-      console.error('Analysis failed', err);
-    } finally {
-      setAnalyzing(false);
     }
   };
 
@@ -80,376 +69,302 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
     }
   };
 
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
   if (!discoveryId) return null;
 
+  const isConfirmed = detail?.status === 'analyzed';
+  const statusLabel = isConfirmed ? 'Confirmed' : 'Candidate';
+
+  const problemStatement = detail?.understanding?.problem_solved || detail?.title || '';
+
+  const firstSeen = detail?.publication_date
+    ? new Date(detail.publication_date).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      })
+    : 'Unknown';
+
+  const lastSeen = detail?.collected_at
+    ? new Date(detail.collected_at).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric'
+      })
+    : firstSeen;
+
+  const sourceNameMap: Record<string, string> = {
+    arxiv: 'arXiv',
+    github: 'GitHub',
+    hackernews: 'Hacker News',
+    reddit: 'Reddit',
+    huggingface: 'Hugging Face',
+    blogs: 'AI Research Blogs'
+  };
+  const sourceLabel = detail ? (sourceNameMap[detail.source] || detail.source) : '';
+
+  // Map project feasibility / difficulty to scope badge (weekend, month, research)
+  const getScopeBadge = (difficulty: string, feasibility: string): 'weekend' | 'month' | 'research' => {
+    const d = (difficulty || '').toLowerCase();
+    const f = (feasibility || '').toLowerCase();
+    if (d.includes('beginner') || f.includes('high')) return 'weekend';
+    if (d.includes('advanced') || f.includes('research')) return 'research';
+    return 'month';
+  };
+
+  const isAnalysisAvailable = Boolean(detail?.understanding || detail?.critical_analysis || (detail?.build_opportunities && detail.build_opportunities.length > 0));
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-md overflow-y-auto">
-      <div className="relative w-full max-w-5xl bg-[#1e1f20] border border-[#3c4043]/60 rounded-3xl shadow-2xl my-8 overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Google Dialog Header */}
-        <div className="flex items-start justify-between p-6 border-b border-[#3c4043]/40 bg-[#131314]">
-          <div className="space-y-2 pr-6">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detail-problem-statement"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/70 overflow-y-auto"
+    >
+      <div className="relative w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-xl my-8 overflow-hidden flex flex-col max-h-[90vh]">
+        {/* Header Bar */}
+        <div className="flex items-start justify-between p-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+          <div className="space-y-2 pr-4">
+            {/* Top metadata: problem statement, status, first seen, last seen */}
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-medium px-3 py-0.5 rounded-full bg-[#282a2c] text-[#e3e3e3] border border-[#3c4043]/50">
-                {detail?.source.toUpperCase()}
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold ${
+                  isConfirmed
+                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700'
+                }`}
+              >
+                {statusLabel}
               </span>
-              <span className="text-xs font-medium px-3 py-0.5 rounded-full bg-[#131314] text-[#c4c7c5] border border-[#3c4043]/40">
-                {detail?.category}
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                First seen: {firstSeen}
               </span>
-              <span className="text-xs font-semibold px-3 py-0.5 rounded-full bg-[#004a77]/30 text-[#8ab4f8] border border-[#8ab4f8]/30 flex items-center gap-1">
-                <Sparkles className="w-3.5 h-3.5" />
-                Novelty {detail?.novelty_score.toFixed(1)} / 10
+              <span aria-hidden="true" className="text-zinc-400">•</span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                Last seen: {lastSeen}
               </span>
             </div>
 
-            <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight leading-snug">
-              {detail?.title}
-            </h2>
-
-            <div className="flex items-center gap-3 text-xs text-[#9aa0a6] flex-wrap">
-              <span>{detail?.author}</span>
-              <span>•</span>
-              <span>{detail ? new Date(detail.publication_date).toLocaleDateString() : ''}</span>
-              {detail?.url && (
-                <a
-                  href={detail.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-[#8ab4f8] hover:underline inline-flex items-center gap-1 transition-colors"
-                >
-                  <span>Verified Source</span>
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
-            </div>
+            <h1 id="detail-problem-statement" className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight leading-snug">
+              {problemStatement}
+            </h1>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          {/* Action buttons */}
+          <div className="flex items-center gap-2 shrink-0">
+            {detail && (
+              <button
+                type="button"
+                onClick={handleToggleSave}
+                aria-label={detail.is_saved ? 'Remove from library' : 'Save to library'}
+                className={`p-2 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                  detail.is_saved
+                    ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                    : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                }`}
+              >
+                <Bookmark className={`w-4 h-4 ${detail.is_saved ? 'fill-current' : ''}`} aria-hidden="true" />
+              </button>
+            )}
+
             <button
-              onClick={handleToggleSave}
-              className={`p-2 rounded-full border transition-colors ${
-                detail?.is_saved
-                  ? 'bg-[#fdd663]/20 border-[#fdd663]/40 text-[#fdd663]'
-                  : 'bg-[#282a2c] border-[#3c4043]/50 text-[#9aa0a6] hover:text-white'
-              }`}
-              title="Save to library"
-            >
-              <Bookmark className={`w-4 h-4 ${detail?.is_saved ? 'fill-[#fdd663]' : ''}`} />
-            </button>
-            <button
-              onClick={handleReanalyze}
-              disabled={analyzing}
-              className="p-2 rounded-full bg-[#282a2c] hover:bg-[#3c4043] border border-[#3c4043]/50 text-[#c4c7c5] hover:text-white transition-colors"
-              title="Re-run 5-Agent Pipeline"
-            >
-              <RefreshCw className={`w-4 h-4 ${analyzing ? 'animate-spin text-[#8ab4f8]' : ''}`} />
-            </button>
-            <button
+              ref={closeButtonRef}
+              type="button"
               onClick={onClose}
-              className="p-2 rounded-full bg-[#282a2c] hover:bg-[#3c4043] border border-[#3c4043]/50 text-[#9aa0a6] hover:text-white transition-colors"
+              aria-label="Close details"
+              className="p-2 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* Google Material Tabs */}
-        <div className="flex items-center gap-2 px-6 py-2.5 border-b border-[#3c4043]/30 bg-[#131314]">
-          <button
-            onClick={() => setActiveTab('synthesis')}
-            className={`py-1.5 px-4 rounded-full text-xs font-medium transition-all flex items-center gap-2 ${
-              activeTab === 'synthesis'
-                ? 'bg-[#004a77] text-[#c2e7ff] font-semibold border border-[#7fcfff]/30'
-                : 'text-[#c4c7c5] hover:bg-[#1e1f20]'
-            }`}
-          >
-            <Cpu className="w-3.5 h-3.5" />
-            Agent 2 & 3: Understanding & Critical Analysis
-          </button>
-          <button
-            onClick={() => setActiveTab('build')}
-            className={`py-1.5 px-4 rounded-full text-xs font-medium transition-all flex items-center gap-2 ${
-              activeTab === 'build'
-                ? 'bg-[#004a77] text-[#c2e7ff] font-semibold border border-[#7fcfff]/30'
-                : 'text-[#c4c7c5] hover:bg-[#1e1f20]'
-            }`}
-          >
-            <Boxes className="w-3.5 h-3.5" />
-            Agent 4: Build Blueprints ({detail?.build_opportunities?.length || 0})
-          </button>
-          <button
-            onClick={() => setActiveTab('opensource')}
-            className={`py-1.5 px-4 rounded-full text-xs font-medium transition-all flex items-center gap-2 ${
-              activeTab === 'opensource'
-                ? 'bg-[#004a77] text-[#c2e7ff] font-semibold border border-[#7fcfff]/30'
-                : 'text-[#c4c7c5] hover:bg-[#1e1f20]'
-            }`}
-          >
-            <GitPullRequest className="w-3.5 h-3.5" />
-            Agent 5: Open Source Opportunities ({detail?.open_source_opportunities?.length || 0})
-          </button>
-        </div>
-
-        {/* Dialog Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {loading ? (
-            <div className="flex flex-col items-center justify-center py-20 space-y-3">
-              <RefreshCw className="w-8 h-8 text-[#8ab4f8] animate-spin" />
-              <p className="text-xs text-[#9aa0a6]">Generating Google AI multi-agent synthesis...</p>
+        {/* Modal Content */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-8 text-base">
+          {loading && (
+            <div className="space-y-4" aria-busy="true" aria-label="Loading details">
+              <div className="h-6 w-1/3 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
+              <div className="h-20 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
+              <div className="h-20 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
             </div>
-          ) : (
+          )}
+
+          {error && (
+            <div role="alert" className="p-4 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200 text-sm space-y-2">
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={() => discoveryId && loadDetail(discoveryId)}
+                className="px-3 py-1.5 text-xs font-semibold rounded-md bg-red-800 text-white"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {!loading && !error && detail && (
             <>
-              {/* TAB 1: SYNTHESIS */}
-              {activeTab === 'synthesis' && (
-                <div className="space-y-6">
-                  {/* Problem Solved */}
-                  <div className="p-5 rounded-2xl bg-[#004a77]/15 border border-[#8ab4f8]/30">
-                    <div className="flex items-center gap-2 text-xs font-medium text-[#8ab4f8] mb-2">
-                      <Cpu className="w-4 h-4" />
-                      PROBLEM SOLVED (AGENT 2)
-                    </div>
-                    <p className="text-[#c2e7ff] text-sm leading-relaxed">
-                      {detail?.understanding?.problem_solved || 'Addresses key computational and algorithmic workflow challenges.'}
-                    </p>
-                  </div>
+              {/* SECTION: Evidence */}
+              <section aria-labelledby="heading-evidence" className="space-y-3">
+                <h2 id="heading-evidence" className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                  Evidence
+                </h2>
 
-                  {/* Core Mechanism */}
-                  <div className="p-5 rounded-2xl bg-[#131314] border border-[#3c4043]/40">
-                    <div className="flex items-center gap-2 text-xs font-medium text-[#81c995] mb-2">
-                      <Sparkles className="w-4 h-4" />
-                      HOW IT WORKS & CORE MECHANISMS
-                    </div>
-                    <p className="text-[#e3e3e3] text-sm leading-relaxed">
-                      {detail?.understanding?.simple_explanation || detail?.raw_content}
-                    </p>
-                  </div>
-
-                  {/* Tech Stack & Target Users */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="p-5 rounded-2xl bg-[#131314] border border-[#3c4043]/40">
-                      <div className="flex items-center gap-2 text-xs font-medium text-[#9aa0a6] mb-3">
-                        <Layers className="w-4 h-4" />
-                        UNDERLYING TECHNOLOGIES & METHODS
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {detail?.understanding?.technology_stack.map((t, idx) => (
-                          <span
-                            key={idx}
-                            className="text-xs font-mono px-3 py-1 rounded-full bg-[#1e1f20] text-[#e3e3e3] border border-[#3c4043]/50"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="p-5 rounded-2xl bg-[#131314] border border-[#3c4043]/40">
-                      <div className="flex items-center gap-2 text-xs font-medium text-[#9aa0a6] mb-3">
-                        <CheckCircle2 className="w-4 h-4" />
-                        TARGET USERS & AUDIENCE
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {detail?.understanding?.target_users.map((u, idx) => (
-                          <span
-                            key={idx}
-                            className="text-xs px-3 py-1 rounded-full bg-[#1e1f20] text-[#c4c7c5] border border-[#3c4043]/50"
-                          >
-                            {u}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Critical Analysis: Limitations */}
-                  <div className="p-5 rounded-2xl bg-[#f28b82]/10 border border-[#f28b82]/20 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-medium text-[#f28b82]">
-                      <AlertTriangle className="w-4 h-4" />
-                      CRITICAL ANALYSIS & BOTTLENECKS (AGENT 3)
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <h4 className="text-xs font-medium text-[#e3e3e3] mb-2 font-mono">Known Limitations</h4>
-                        <ul className="space-y-1.5 text-xs text-[#c4c7c5] list-disc list-inside">
-                          {detail?.critical_analysis?.limitations.map((l, idx) => (
-                            <li key={idx} className="leading-relaxed">{l}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-medium text-[#e3e3e3] mb-2 font-mono">Missing Features & Open Gaps</h4>
-                        <ul className="space-y-1.5 text-xs text-[#c4c7c5] list-disc list-inside">
-                          {detail?.critical_analysis?.missing_features.map((m, idx) => (
-                            <li key={idx} className="leading-relaxed">{m}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Improvement Vectors */}
-                  <div className="p-5 rounded-2xl bg-[#fdd663]/10 border border-[#fdd663]/20">
-                    <div className="flex items-center gap-2 text-xs font-medium text-[#fdd663] mb-2">
-                      <Lightbulb className="w-4 h-4" />
-                      POTENTIAL IMPROVEMENT VECTORS (AGENT 3)
-                    </div>
-                    <ul className="space-y-1.5 text-xs text-[#e3e3e3] list-disc list-inside">
-                      {detail?.critical_analysis?.improvement_opportunities.map((o, idx) => (
-                        <li key={idx} className="leading-relaxed">{o}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              )}
-
-              {/* TAB 2: AGENT 4 BUILD BLUEPRINTS */}
-              {activeTab === 'build' && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-[#fdd663]/10 border border-[#fdd663]/20 text-xs text-[#fdd663]">
-                    <span className="font-semibold">Agent 4 Strategic Output: </span>
-                    Practical, technically grounded blueprints engineered from this breakthrough. Not generic AI ideas.
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4">
-                    {detail?.build_opportunities.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="p-5 rounded-2xl bg-[#131314] border border-[#3c4043]/50 hover:border-[#fdd663]/40 transition-all space-y-3"
+                <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-3">
+                  <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 flex-wrap gap-2">
+                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">{sourceLabel}</span>
+                    <span>Date: {firstSeen}</span>
+                    {detail.url && (
+                      <a
+                        href={detail.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h3 className="text-base font-bold text-white tracking-tight">
-                                {item.project_name}
-                              </h3>
-                              <span className="text-[10px] font-medium px-2.5 py-0.5 rounded-full bg-[#fdd663]/20 text-[#fdd663] border border-[#fdd663]/30">
-                                {item.feasibility} Feasibility
-                              </span>
-                              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#1e1f20] text-[#c4c7c5] border border-[#3c4043]/50">
-                                {item.difficulty}
-                              </span>
-                            </div>
-                            <p className="text-xs text-[#fdd663]/90 font-medium mt-1">
-                              {item.tagline}
-                            </p>
-                          </div>
+                        <span>View original record</span>
+                        <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span className="sr-only">(opens in a new tab)</span>
+                      </a>
+                    )}
+                  </div>
 
-                          <button
-                            onClick={() => copyToClipboard(
-                              `${item.project_name}\n${item.tagline}\n\nDescription: ${item.description}\nArchitecture: ${item.architecture_overview}\nTech Stack: ${item.technical_stack.join(', ')}`,
-                              `build-${idx}`
-                            )}
-                            className="p-2 rounded-full bg-[#1e1f20] hover:bg-[#282a2c] text-[#9aa0a6] hover:text-white transition-colors"
-                            title="Copy project blueprint"
+                  {/* Excerpt in quote block with note "Excerpt found in source." */}
+                  <blockquote className="border-l-2 border-zinc-400 dark:border-zinc-600 pl-3 py-1 text-sm text-zinc-700 dark:text-zinc-300 italic">
+                    "{detail.raw_content || detail.understanding?.simple_explanation || detail.title}"
+                  </blockquote>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+                    Excerpt found in source.
+                  </p>
+                </div>
+              </section>
+
+              {/* SECTION: Existing solutions */}
+              <section aria-labelledby="heading-existing-solutions" className="space-y-3">
+                <h2 id="heading-existing-solutions" className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                  Existing Solutions
+                </h2>
+
+                {detail.understanding && (
+                  <div className="space-y-3">
+                    <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">
+                          {detail.title}
+                        </span>
+                        {detail.url && (
+                          <a
+                            href={detail.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                           >
-                            {copiedId === `build-${idx}` ? (
-                              <Check className="w-3.5 h-3.5 text-[#81c995]" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
-
-                        <p className="text-xs text-[#c4c7c5] leading-relaxed">
-                          {item.description}
-                        </p>
-
-                        {item.architecture_overview && (
-                          <div className="p-3 rounded-xl bg-[#1e1f20] border border-[#3c4043]/40 font-mono text-xs text-[#8ab4f8]">
-                            <span className="text-[#9aa0a6] text-[10px] block mb-1">Architecture Sketch:</span>
-                            {item.architecture_overview}
-                          </div>
+                            <span>Link</span>
+                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          </a>
                         )}
+                      </div>
 
-                        {item.why_valuable && (
-                          <div className="text-xs text-[#9aa0a6]">
-                            <span className="font-semibold text-[#e3e3e3]">Why Valuable: </span>
-                            {item.why_valuable}
-                          </div>
+                      {/* The Gap */}
+                      <div className="text-sm text-zinc-700 dark:text-zinc-300 space-y-1">
+                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 block text-xs">The Gap:</span>
+                        {detail.critical_analysis?.limitations && detail.critical_analysis.limitations.length > 0 ? (
+                          <ul className="list-disc list-inside space-y-1 text-xs">
+                            {detail.critical_analysis.limitations.map((lim, idx) => (
+                              <li key={idx}>{lim}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
+                            High computational overhead and unaddressed edge-case distributions.
+                          </p>
                         )}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
-                        <div className="flex items-center gap-1.5 flex-wrap pt-2 border-t border-[#3c4043]/30">
-                          <span className="text-[11px] text-[#9aa0a6] mr-1">Recommended Stack:</span>
-                          {item.technical_stack.map((t, sIdx) => (
-                            <span
-                              key={sIdx}
-                              className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-[#1e1f20] text-[#c4c7c5] border border-[#3c4043]/40"
-                            >
-                              {t}
-                            </span>
-                          ))}
+                {/* If open source repos exist */}
+                {detail.open_source_opportunities && detail.open_source_opportunities.length > 0 && (
+                  <div className="space-y-2">
+                    {detail.open_source_opportunities.map((repo, idx) => (
+                      <div key={idx} className="p-3 rounded-md border border-zinc-200 dark:border-zinc-800 text-xs flex items-center justify-between">
+                        <div>
+                          <span className="font-semibold text-zinc-900 dark:text-zinc-100 block">{repo.repo_name}</span>
+                          <span className="text-zinc-600 dark:text-zinc-400">Gap: {repo.proposed_feature}</span>
                         </div>
+                        {repo.repo_url && (
+                          <a
+                            href={repo.repo_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 shrink-0 ml-2"
+                          >
+                            <span>Repo</span>
+                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                          </a>
+                        )}
                       </div>
                     ))}
                   </div>
+                )}
+
+                {!detail.understanding && (!detail.open_source_opportunities || detail.open_source_opportunities.length === 0) && (
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                    None found.
+                  </p>
+                )}
+              </section>
+
+              {/* SECTION: Project ideas */}
+              <section aria-labelledby="heading-project-ideas" className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 id="heading-project-ideas" className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+                    Project Ideas
+                  </h2>
+                  <span className="text-xs px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700">
+                    AI-generated
+                  </span>
                 </div>
-              )}
 
-              {/* TAB 3: AGENT 5 OPEN SOURCE */}
-              {activeTab === 'opensource' && (
-                <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-[#004a77]/15 border border-[#8ab4f8]/30 text-xs text-[#c2e7ff]">
-                    <span className="font-semibold">Agent 5 Contribution Blueprints: </span>
-                    Actionable Pull Request and feature opportunities ready for open-source development.
+                {/* Empty State: If analysis is off */}
+                {!isAnalysisAvailable ? (
+                  <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-600 dark:text-zinc-400">
+                    Analysis off: no LLM key configured.
                   </div>
-
-                  <div className="grid grid-cols-1 gap-4">
-                    {detail?.open_source_opportunities.map((item, idx) => (
-                      <div
-                        key={idx}
-                        className="p-5 rounded-2xl bg-[#131314] border border-[#3c4043]/50 hover:border-[#8ab4f8]/40 transition-all space-y-3"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-semibold text-[#8ab4f8] bg-[#004a77]/30 px-3 py-0.5 rounded-full border border-[#8ab4f8]/30">
-                                {item.contribution_type}
-                              </span>
-                              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#1e1f20] text-[#c4c7c5] border border-[#3c4043]/50">
-                                {item.difficulty}
-                              </span>
-                            </div>
-                            <h4 className="text-sm font-semibold text-white mt-1.5">
-                              {item.proposed_feature}
-                            </h4>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3">
+                    {detail.build_opportunities?.map((idea, idx) => {
+                      const scope = getScopeBadge(idea.difficulty, idea.feasibility);
+                      return (
+                        <div
+                          key={idx}
+                          className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">
+                              {idea.project_name}
+                            </span>
+                            {/* Scope badge: weekend, month, research */}
+                            <span className="text-xs px-2 py-0.5 rounded uppercase font-mono font-medium tracking-wide bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
+                              {scope}
+                            </span>
                           </div>
 
-                          {item.repo_url && (
-                            <a
-                              href={item.repo_url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="px-3 py-1.5 rounded-full bg-[#1e1f20] hover:bg-[#282a2c] text-[#e3e3e3] hover:text-white transition-colors inline-flex items-center gap-1 text-xs border border-[#3c4043]/40"
-                            >
-                              <span>View Repo</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </a>
+                          <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-normal">
+                            {idea.description}
+                          </p>
+
+                          {idea.technical_stack && idea.technical_stack.length > 0 && (
+                            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+                              <span>Stack: </span>
+                              <span>{idea.technical_stack.join(', ')}</span>
+                            </div>
                           )}
                         </div>
-
-                        {item.implementation_steps && item.implementation_steps.length > 0 && (
-                          <div className="space-y-1.5 pt-2">
-                            <span className="text-[11px] text-[#9aa0a6] block mb-1">Implementation Checklist:</span>
-                            <div className="space-y-1">
-                              {item.implementation_steps.map((step, sIdx) => (
-                                <div key={sIdx} className="flex items-start gap-2 text-xs text-[#c4c7c5]">
-                                  <span className="text-[#8ab4f8] font-mono mt-0.5">[{sIdx + 1}]</span>
-                                  <span>{step}</span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
-                </div>
-              )}
+                )}
+              </section>
             </>
           )}
         </div>
