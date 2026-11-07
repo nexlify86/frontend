@@ -7,7 +7,6 @@ import {
   GitPullRequest,
   FolderGit2,
   MessageSquare,
-  Twitter,
   TrendingUp,
   FileText,
   Bookmark,
@@ -15,6 +14,25 @@ import {
 } from 'lucide-react';
 import { DashboardStats } from '../types';
 import { ThemeToggle } from './ThemeToggle';
+
+// Clean SVG icon for X (formerly Twitter)
+const XIcon: React.FC<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }> = ({
+  className,
+  'aria-hidden': ariaHidden
+}) => (
+  <svg
+    className={className}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden={ariaHidden}
+  >
+    <path d="M4 4l16 16M4 20L20 4" />
+  </svg>
+);
 
 export interface NavItemConfig {
   id: string;
@@ -75,7 +93,7 @@ export const Navigation: React.FC<NavigationProps> = ({
     {
       id: 'x',
       label: 'X',
-      icon: Twitter,
+      icon: XIcon,
       count: xCount
     },
     {

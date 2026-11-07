@@ -4,43 +4,42 @@ import React, { useState, useEffect } from 'react';
 import {
   GitPullRequest,
   ExternalLink,
-  Search,
-  CheckCircle2,
-  Sparkles,
-  ArrowRight,
-  GitBranch
+  CheckCircle2
 } from 'lucide-react';
 import { OpenSourceOpportunityItem } from '../types';
 import { fetchOpenSourceOpportunities } from '../lib/api';
 
 interface OpenSourceViewProps {
   onSelectDiscovery: (discoveryId: number) => void;
+  searchFilter?: string;
 }
 
 export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
-  onSelectDiscovery
+  onSelectDiscovery,
+  searchFilter = ''
 }) => {
   const [items, setItems] = useState<OpenSourceOpportunityItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [difficulty, setDifficulty] = useState<string>('');
   const [contributionType, setContributionType] = useState<string>('');
 
   useEffect(() => {
     loadOpportunities();
-  }, [difficulty, contributionType, search]);
+  }, [difficulty, contributionType, searchFilter]);
 
   const loadOpportunities = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await fetchOpenSourceOpportunities({
         difficulty: difficulty || undefined,
         contribution_type: contributionType || undefined,
-        search: search || undefined
+        search: searchFilter || undefined
       });
       setItems(data.items);
-    } catch (err) {
-      console.error('Failed to load open source opportunities', err);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to load open source opportunities. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -48,145 +47,139 @@ export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="p-6 rounded-2xl bg-gradient-to-r from-[#81c995]/15 via-[#1e1f20] to-[#1e1f20] border border-[#81c995]/30">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#81c995] mb-2">
-          <GitPullRequest className="w-4 h-4" />
-          AGENT 5 OPEN SOURCE OPPORTUNITIES
-        </div>
-        <h2 className="text-xl font-bold text-white tracking-tight">
-          High-Impact Open Source Contribution Opportunities
+      {/* Header (Calm, 1px border) */}
+      <div className="p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 space-y-1">
+        <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+          Open Source Opportunities
         </h2>
-        <p className="text-xs text-[#9aa0a6] mt-1 max-w-2xl leading-relaxed">
-          Concrete Pull Requests, missing feature additions, performance optimizations, and benchmarks identified by Agent 5 across emerging AI repositories.
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Identified technical gaps, missing features, and contribution proposals for existing open-source repositories.
         </p>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-2.5 w-4 h-4 text-[#9aa0a6]" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search open source PR opportunities by repository or feature..."
-            className="w-full bg-[#1e1f20] border border-[#3c4043]/60 rounded-full pl-10 pr-4 py-2 text-xs text-[#e3e3e3] placeholder-[#9aa0a6] focus:outline-none focus:border-[#81c995]"
-          />
-        </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <select
+          value={difficulty}
+          aria-label="Filter by difficulty"
+          onChange={(e) => setDifficulty(e.target.value)}
+          className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-md px-3 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          <option value="">All Difficulties</option>
+          <option value="Good First Issue">Good First Issue</option>
+          <option value="Intermediate">Intermediate</option>
+          <option value="Advanced">Advanced</option>
+        </select>
 
-        <div className="flex items-center gap-2">
-          <select
-            value={difficulty}
-            onChange={(e) => setDifficulty(e.target.value)}
-            className="bg-[#1e1f20] border border-[#3c4043]/60 rounded-full px-4 py-2 text-xs text-[#c4c7c5] focus:outline-none focus:border-[#81c995]"
-          >
-            <option value="">All Difficulties</option>
-            <option value="Good First Issue">Good First Issue</option>
-            <option value="Intermediate">Intermediate</option>
-            <option value="Advanced">Advanced</option>
-          </select>
-
-          <select
-            value={contributionType}
-            onChange={(e) => setContributionType(e.target.value)}
-            className="bg-[#1e1f20] border border-[#3c4043]/60 rounded-full px-4 py-2 text-xs text-[#c4c7c5] focus:outline-none focus:border-[#81c995]"
-          >
-            <option value="">All Contribution Types</option>
-            <option value="Performance Optimization">Performance Optimization</option>
-            <option value="Feature Addition">Feature Addition</option>
-            <option value="Developer Experience & CLI">Developer Experience & CLI</option>
-            <option value="Testing & Benchmarks">Testing & Benchmarks</option>
-          </select>
-        </div>
+        <select
+          value={contributionType}
+          aria-label="Filter by contribution type"
+          onChange={(e) => setContributionType(e.target.value)}
+          className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-md px-3 py-1.5 text-xs text-zinc-800 dark:text-zinc-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          <option value="">All Contribution Types</option>
+          <option value="Performance Optimization">Performance Optimization</option>
+          <option value="Feature Addition">Feature Addition</option>
+          <option value="Developer Experience & CLI">Developer Experience & CLI</option>
+          <option value="Testing & Benchmarks">Testing & Benchmarks</option>
+        </select>
       </div>
 
-      {/* Grid */}
-      {loading ? (
-        <div className="text-center py-20">
-          <p className="text-xs text-[#9aa0a6]">Loading contribution opportunities...</p>
+      {/* Error state */}
+      {error && (
+        <div role="alert" className="p-4 rounded-md border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200 text-sm space-y-2">
+          <p>{error}</p>
+          <button
+            type="button"
+            onClick={loadOpportunities}
+            className="px-3 py-1.5 text-xs font-semibold rounded-md bg-red-800 text-white"
+          >
+            Retry
+          </button>
         </div>
-      ) : items.length === 0 ? (
-        <div className="text-center py-20 p-8 rounded-2xl border border-dashed border-[#3c4043]/50">
-          <p className="text-sm text-[#9aa0a6]">No contribution opportunities found matching your criteria.</p>
+      )}
+
+      {/* Loading Skeleton */}
+      {loading && !error && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" aria-busy="true" aria-label="Loading open source opportunities">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 animate-pulse space-y-3 h-48">
+              <div className="h-5 w-3/4 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+              <div className="h-4 w-full bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+              <div className="h-4 w-1/2 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+            </div>
+          ))}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+      )}
+
+      {/* Empty State */}
+      {!loading && !error && items.length === 0 && (
+        <div className="text-center py-16 p-6 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400">
+          <p className="text-base font-semibold text-zinc-900 dark:text-zinc-100">No open source opportunities found</p>
+          <p className="text-sm mt-1">Adjust filters or run a scan to detect new repositories.</p>
+        </div>
+      )}
+
+      {/* Grid: 1 col mobile, 2 tablet, max 3 desktop */}
+      {!loading && !error && items.length > 0 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {items.map((item, idx) => (
             <div
               key={idx}
-              className="flex flex-col justify-between p-5 rounded-2xl bg-[#1e1f20] border border-[#3c4043]/50 hover:border-[#81c995]/50 transition-all shadow-sm"
+              role="button"
+              tabIndex={0}
+              onClick={() => onSelectDiscovery(item.discovery_id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelectDiscovery(item.discovery_id);
+                }
+              }}
+              aria-label={`Contribution: ${item.proposed_feature} on ${item.repo_name}`}
+              className="group relative flex flex-col justify-between h-full p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-blue-500 dark:hover:border-blue-400 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:focus-visible:ring-blue-400 text-left"
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-2">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] font-semibold text-[#81c995] bg-[#81c995]/15 px-3 py-0.5 rounded-full border border-[#81c995]/30">
-                      {item.contribution_type}
-                    </span>
-                    <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#131314] text-[#c4c7c5] border border-[#3c4043]/50">
-                      {item.difficulty}
-                    </span>
-                    <span className="text-[10px] text-[#9aa0a6] px-2.5 py-0.5 rounded-full bg-[#282a2c]">
-                      {item.category}
-                    </span>
-                  </div>
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700">
+                    {item.contribution_type}
+                  </span>
 
                   {item.repo_url && (
                     <a
                       href={item.repo_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="p-1.5 rounded-full hover:bg-[#282a2c] text-[#9aa0a6] hover:text-white transition-colors"
-                      title="Open repository on GitHub"
+                      aria-label={`Open repository ${item.repo_name} (opens in new tab)`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="p-1 rounded text-zinc-500 hover:text-blue-600 dark:hover:text-blue-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-4 h-4" aria-hidden="true" />
                     </a>
                   )}
                 </div>
 
-                <h3 className="text-sm font-bold text-white tracking-tight leading-snug mb-2">
+                <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 line-clamp-2 leading-snug group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
                   {item.proposed_feature}
-                </h3>
+                </h2>
 
-                <div className="text-xs text-[#9aa0a6] mb-3 flex items-center gap-1.5">
-                  <GitBranch className="w-3.5 h-3.5 text-[#81c995]" />
-                  <span className="truncate">Target: {item.repo_name}</span>
-                </div>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 font-mono truncate">
+                  Repo: {item.repo_name}
+                </p>
 
                 {item.implementation_steps && item.implementation_steps.length > 0 && (
-                  <div className="space-y-1.5 p-3.5 rounded-xl bg-[#131314] border border-[#3c4043]/40 mb-3">
-                    <span className="text-[11px] text-[#9aa0a6] block mb-1">
-                      Implementation Roadmap:
-                    </span>
-                    <div className="space-y-1">
-                      {item.implementation_steps.map((step, sIdx) => (
-                        <div key={sIdx} className="flex items-start gap-2 text-xs text-[#c4c7c5] leading-relaxed">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#81c995] mt-0.5 flex-shrink-0" />
-                          <span>{step}</span>
-                        </div>
+                  <div className="text-xs text-zinc-700 dark:text-zinc-300 space-y-1">
+                    <span className="font-semibold block text-zinc-900 dark:text-zinc-100">Checklist:</span>
+                    <ul className="list-disc list-inside space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400 line-clamp-3">
+                      {item.implementation_steps.slice(0, 3).map((step, sIdx) => (
+                        <li key={sIdx}>{step}</li>
                       ))}
-                    </div>
+                    </ul>
                   </div>
                 )}
               </div>
 
-              {/* Bottom Discovery Link */}
-              <div className="pt-3 border-t border-[#3c4043]/30 mt-3 flex items-center justify-between text-xs">
-                <button
-                  onClick={() => onSelectDiscovery(item.discovery_id)}
-                  className="inline-flex items-center gap-1.5 text-[#9aa0a6] hover:text-[#8ab4f8] text-[11px] transition-colors truncate max-w-[80%]"
-                >
-                  <Sparkles className="w-3 h-3 text-[#8ab4f8] flex-shrink-0" />
-                  <span className="truncate">Source: {item.discovery_title}</span>
-                </button>
-
-                <button
-                  onClick={() => onSelectDiscovery(item.discovery_id)}
-                  className="text-[#8ab4f8] hover:underline inline-flex items-center gap-1 text-[11px] font-medium"
-                >
-                  <span>Details</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
+              <div className="pt-3 mt-4 border-t border-zinc-100 dark:border-zinc-800/80 text-xs text-zinc-600 dark:text-zinc-400">
+                <span className="truncate block">Ref: {item.discovery_title}</span>
               </div>
             </div>
           ))}
