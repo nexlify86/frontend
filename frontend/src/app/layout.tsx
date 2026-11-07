@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Knowledge Agent — Autonomous AI Innovation Intelligence",
-  description: "Autonomous AI research agent that discovers innovations, analyzes problems, critical limitations, and generates novel build blueprints and open source opportunities.",
+  title: "AI Knowledge Agent — Problem-First Research Intelligence",
+  description: "Autonomous AI innovation research focused on real-world problems, critical limitations, and actionable opportunities.",
 };
 
 export default function RootLayout({
@@ -12,8 +12,27 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark h-full antialiased">
-      <body className="min-h-full flex flex-col bg-[#080B11] text-zinc-100 font-sans selection:bg-emerald-500/20 selection:text-emerald-300">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              (function() {
+                try {
+                  const storedTheme = localStorage.getItem('theme');
+                  const supportDarkMode = window.matchMedia('(prefers-color-scheme: dark)').matches;
+                  if (storedTheme === 'dark' || (!storedTheme && supportDarkMode)) {
+                    document.documentElement.classList.add('dark');
+                  } else {
+                    document.documentElement.classList.remove('dark');
+                  }
+                } catch (e) {}
+              })();
+            `,
+          }}
+        />
+      </head>
+      <body className="min-h-full flex flex-col font-sans antialiased text-base leading-normal">
         {children}
       </body>
     </html>
