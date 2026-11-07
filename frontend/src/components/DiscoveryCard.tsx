@@ -1,18 +1,7 @@
 'use client';
 
 import React from 'react';
-import {
-  ExternalLink,
-  Bookmark,
-  Sparkles,
-  Boxes,
-  GitPullRequest,
-  Star,
-  MessageSquare,
-  ArrowRight,
-  GitFork,
-  Cpu
-} from 'lucide-react';
+import { Bookmark } from 'lucide-react';
 import { DiscoverySummary } from '../types';
 
 interface DiscoveryCardProps {
@@ -26,163 +15,118 @@ export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({
   onSelect,
   onToggleSave
 }) => {
-  const getSourceBadge = (source: string) => {
-    switch (source) {
-      case 'arxiv':
-        return { label: 'arXiv', bg: 'bg-[#f28b82]/15 text-[#f28b82] border-[#f28b82]/30' };
-      case 'github':
-        return { label: 'GitHub', bg: 'bg-[#9aa0a6]/15 text-[#e3e3e3] border-[#9aa0a6]/30' };
-      case 'hackernews':
-        return { label: 'Hacker News', bg: 'bg-[#fcad70]/15 text-[#fcad70] border-[#fcad70]/30' };
-      case 'reddit':
-        return { label: 'Reddit', bg: 'bg-[#fdd663]/15 text-[#fdd663] border-[#fdd663]/30' };
-      case 'huggingface':
-        return { label: 'Hugging Face', bg: 'bg-[#81c995]/15 text-[#81c995] border-[#81c995]/30' };
-      default:
-        return { label: source.toUpperCase(), bg: 'bg-[#8ab4f8]/15 text-[#8ab4f8] border-[#8ab4f8]/30' };
-    }
+  // Problem statement: bold, 2 lines max
+  const problemStatement = discovery.problem_solved || discovery.simple_explanation || discovery.title;
+
+  // Status badge: Candidate or Confirmed
+  const isConfirmed = discovery.status === 'analyzed';
+  const statusLabel = isConfirmed ? 'Confirmed' : 'Candidate';
+
+  // Evidence summary: e.g. "Source: GitHub" or formatted source
+  const sourceNameMap: Record<string, string> = {
+    arxiv: 'arXiv',
+    github: 'GitHub',
+    hackernews: 'Hacker News',
+    reddit: 'Reddit',
+    huggingface: 'Hugging Face',
+    blogs: 'AI Research Blogs'
   };
+  const sourceLabel = sourceNameMap[discovery.source] || discovery.source;
+  const evidenceSummary = `Source: ${sourceLabel}`;
 
-  const badge = getSourceBadge(discovery.source);
-
-  const pubDate = new Date(discovery.publication_date).toLocaleDateString('en-US', {
+  // Last seen date
+  const lastSeenDate = new Date(discovery.publication_date || discovery.collected_at).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric'
   });
 
+  // Existing solutions: count, or "None found"
+  const solutionsCount = (discovery.build_opportunities_count || 0) + (discovery.opensource_opportunities_count || 0);
+  const solutionsText = solutionsCount > 0 ? `${solutionsCount} reference solutions` : 'None found';
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onSelect(discovery);
+    }
+  };
+
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => onSelect(discovery)}
-      className="group relative flex flex-col justify-between rounded-2xl border border-[#3c4043]/50 bg-[#1e1f20] hover:bg-[#282a2c] hover:border-[#8ab4f8]/50 transition-all p-5 shadow-sm cursor-pointer"
+      onKeyDown={handleKeyDown}
+      aria-label={`Problem: ${problemStatement}. Status: ${statusLabel}.`}
+      className="group relative flex flex-col justify-between h-full p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:border-blue-500 dark:hover:border-blue-400 hover:bg-zinc-50 dark:hover:bg-zinc-850 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:focus-visible:ring-blue-400 text-left"
     >
-      <div>
-        {/* Top Header Row */}
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${badge.bg}`}>
-              {badge.label}
-            </span>
-            <span className="text-[11px] text-[#c4c7c5] font-medium px-2.5 py-0.5 rounded-full bg-[#131314] border border-[#3c4043]/40">
-              {discovery.category}
-            </span>
-          </div>
+      <div className="space-y-3">
+        {/* Top: 1. Problem Statement & Bookmark */}
+        <div className="flex items-start justify-between gap-3">
+          {/* 1. Problem Statement (bold, 2 lines max) */}
+          <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100 line-clamp-2 leading-snug group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
+            {problemStatement}
+          </h2>
 
-          <div className="flex items-center gap-2">
-            <span className="text-[11px] font-medium text-[#8ab4f8] bg-[#004a77]/30 px-2.5 py-0.5 rounded-full border border-[#8ab4f8]/30 flex items-center gap-1 font-mono">
-              <Sparkles className="w-3 h-3 text-[#8ab4f8]" />
-              {discovery.novelty_score.toFixed(1)}
-            </span>
+          {/* Bookmark button with accessible label and visible tooltip */}
+          <div className="relative group/btn shrink-0">
             <button
+              type="button"
+              aria-label={discovery.is_saved ? `Remove bookmark for ${problemStatement}` : `Bookmark ${problemStatement}`}
               onClick={(e) => {
                 e.stopPropagation();
                 onToggleSave(discovery.id);
               }}
-              title={discovery.is_saved ? 'Remove from library' : 'Save to library'}
-              className={`p-1.5 rounded-full hover:bg-[#3c4043]/60 transition-colors ${
-                discovery.is_saved ? 'text-[#fdd663]' : 'text-[#9aa0a6] hover:text-[#e3e3e3]'
+              className={`p-1.5 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                discovery.is_saved
+                  ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                  : 'bg-zinc-100 dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
               }`}
             >
-              <Bookmark className={`w-4 h-4 ${discovery.is_saved ? 'fill-[#fdd663]' : ''}`} />
+              <Bookmark className={`w-4 h-4 ${discovery.is_saved ? 'fill-current' : ''}`} aria-hidden="true" />
             </button>
-          </div>
-        </div>
-
-        {/* Title */}
-        <div className="mb-2.5">
-          <h3 className="text-[15px] font-semibold text-[#f1f3f4] group-hover:text-[#8ab4f8] transition-colors leading-snug line-clamp-2">
-            {discovery.title}
-          </h3>
-          <div className="flex items-center gap-2 mt-1.5 text-[11px] text-[#9aa0a6]">
-            <span className="truncate max-w-[150px]">{discovery.author}</span>
-            <span>•</span>
-            <span>{pubDate}</span>
-            <a
-              href={discovery.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="text-[#9aa0a6] hover:text-[#8ab4f8] inline-flex items-center gap-0.5 ml-1 transition-colors"
-              title="Verified Source"
+            {/* Visible Tooltip */}
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute -top-8 right-0 z-10 hidden group-hover/btn:block whitespace-nowrap rounded bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-2 py-0.5 text-xs font-medium shadow-sm"
             >
-              <ExternalLink className="w-3 h-3" />
-            </a>
+              {discovery.is_saved ? 'Bookmarked' : 'Bookmark'}
+            </span>
           </div>
         </div>
 
-        {/* Problem Solved (Google Gemini Insight Style) */}
-        {discovery.problem_solved && (
-          <div className="my-3 p-3 rounded-xl bg-[#004a77]/15 border border-[#8ab4f8]/20 text-xs">
-            <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#8ab4f8] mb-1">
-              <Cpu className="w-3.5 h-3.5 text-[#8ab4f8]" /> Problem Solved
-            </div>
-            <p className="text-[#c2e7ff] text-xs line-clamp-2 leading-relaxed">
-              {discovery.problem_solved}
-            </p>
-          </div>
-        )}
+        {/* 2. Status badge: Candidate or Confirmed */}
+        <div className="flex items-center gap-2">
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
+              isConfirmed
+                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700'
+            }`}
+          >
+            {statusLabel}
+          </span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
+            {discovery.category}
+          </span>
+        </div>
 
-        {!discovery.problem_solved && discovery.simple_explanation && (
-          <p className="text-xs text-[#c4c7c5] line-clamp-3 mb-3 leading-relaxed">
-            {discovery.simple_explanation}
-          </p>
-        )}
+        {/* 3. Evidence summary */}
+        <p className="text-sm text-zinc-700 dark:text-zinc-300 line-clamp-2 leading-normal">
+          {evidenceSummary} • Ref: {discovery.title}
+        </p>
       </div>
 
-      {/* Bottom Metrics and Opportunities */}
-      <div className="pt-3 border-t border-[#3c4043]/40 mt-2">
-        <div className="flex items-center justify-between text-xs">
-          {/* Metrics */}
-          <div className="flex items-center gap-3 text-[#9aa0a6] text-[11px] font-mono">
-            {discovery.metrics?.stars !== undefined && (
-              <span className="flex items-center gap-1">
-                <Star className="w-3.5 h-3.5 text-[#fdd663]" />
-                {discovery.metrics.stars.toLocaleString()}
-              </span>
-            )}
-            {discovery.metrics?.forks !== undefined && (
-              <span className="flex items-center gap-1">
-                <GitFork className="w-3.5 h-3.5 text-[#9aa0a6]" />
-                {discovery.metrics.forks.toLocaleString()}
-              </span>
-            )}
-            {discovery.metrics?.comments !== undefined && (
-              <span className="flex items-center gap-1">
-                <MessageSquare className="w-3.5 h-3.5 text-[#9aa0a6]" />
-                {discovery.metrics.comments}
-              </span>
-            )}
-            {discovery.metrics?.points !== undefined && (
-              <span className="flex items-center gap-1 text-[#fcad70]">
-                ▲ {discovery.metrics.points}
-              </span>
-            )}
-          </div>
+      {/* Bottom Metadata: 4. Last seen date, 5. Existing solutions */}
+      <div className="pt-3 mt-4 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400">
+        {/* 4. Last seen date */}
+        <span>Seen {lastSeenDate}</span>
 
-          {/* Inspect link */}
-          <div className="inline-flex items-center gap-1 text-xs font-medium text-[#8ab4f8] group-hover:translate-x-0.5 transition-transform">
-            <span>Inspect</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </div>
-        </div>
-
-        {/* Generated Opportunities */}
-        {(discovery.build_opportunities_count > 0 || discovery.opensource_opportunities_count > 0) && (
-          <div className="flex items-center gap-2 mt-2.5 pt-2 border-t border-[#3c4043]/20">
-            {discovery.build_opportunities_count > 0 && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#fdd663] bg-[#fdd663]/10 px-2.5 py-0.5 rounded-full border border-[#fdd663]/20 font-medium">
-                <Boxes className="w-3 h-3" />
-                {discovery.build_opportunities_count} Blueprints
-              </span>
-            )}
-            {discovery.opensource_opportunities_count > 0 && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#81c995] bg-[#81c995]/10 px-2.5 py-0.5 rounded-full border border-[#81c995]/20 font-medium">
-                <GitPullRequest className="w-3 h-3" />
-                {discovery.opensource_opportunities_count} PR Ideas
-              </span>
-            )}
-          </div>
-        )}
+        {/* 5. Existing solutions: count, or "None found" */}
+        <span className="font-medium text-zinc-800 dark:text-zinc-200">
+          {solutionsText}
+        </span>
       </div>
     </div>
   );
