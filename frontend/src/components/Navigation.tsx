@@ -15,7 +15,6 @@ import {
 import { DashboardStats } from '../types';
 import { ThemeToggle } from './ThemeToggle';
 
-// Clean SVG icon for X (formerly Twitter)
 const XIcon: React.FC<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }> = ({
   className,
   'aria-hidden': ariaHidden
@@ -52,13 +51,12 @@ export const Navigation: React.FC<NavigationProps> = ({
   onSelectSection,
   stats
 }) => {
-  // Real stored counts strictly matching backend stored rows
   const githubCount = stats?.sources_breakdown?.['github'] ?? null;
-  const redditCount = (stats?.sources_breakdown?.['reddit'] ?? 0) + (stats?.sources_breakdown?.['blogs'] ?? 0);
-  const papersCount = (stats?.sources_breakdown?.['arxiv'] ?? 0) + (stats?.sources_breakdown?.['huggingface'] ?? 0);
-  const xCount = stats?.sources_breakdown?.['x'] ?? stats?.sources_breakdown?.['twitter'] ?? null;
+  const redditCount = stats?.sources_breakdown?.['reddit'] ?? null;
+  const papersCount = stats?.sources_breakdown?.['arxiv'] ?? null;
+  const xCount = stats?.sources_breakdown?.['twitter'] ?? stats?.sources_breakdown?.['x'] ?? null;
 
-  // Exact required order: Problem Explorer (default), Build Ideas, Open Source, GitHub, Reddit, X, Trending, Research Papers, Library, Overview.
+  // Order: Problem Explorer (default), Build Ideas, Open Source, GitHub, Reddit, X, Trending, Research Papers, Library, Overview
   const navItems: NavItemConfig[] = [
     {
       id: 'problems',
@@ -88,7 +86,7 @@ export const Navigation: React.FC<NavigationProps> = ({
       id: 'reddit',
       label: 'Reddit',
       icon: MessageSquare,
-      count: redditCount > 0 ? redditCount : null
+      count: redditCount
     },
     {
       id: 'x',
@@ -100,13 +98,13 @@ export const Navigation: React.FC<NavigationProps> = ({
       id: 'trending',
       label: 'Trending',
       icon: TrendingUp,
-      count: null // Only show count where it is a real stored count
+      count: null
     },
     {
       id: 'papers',
       label: 'Research Papers',
       icon: FileText,
-      count: papersCount > 0 ? papersCount : null
+      count: papersCount
     },
     {
       id: 'saved',
@@ -126,21 +124,19 @@ export const Navigation: React.FC<NavigationProps> = ({
     <>
       {/* Desktop Labeled Left Sidebar */}
       <aside
-        aria-label="Main Navigation"
-        className="hidden md:flex flex-col w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 min-h-screen p-4 justify-between"
+        aria-label="Primary Navigation"
+        className="hidden md:flex flex-col w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 min-h-screen p-4 justify-between"
       >
         <div className="space-y-6">
-          {/* Header Brand */}
-          <div className="px-2 pt-1">
-            <h1 className="text-base font-bold text-zinc-900 dark:text-zinc-100 tracking-tight">
+          <div className="px-2 pt-2">
+            <p className="text-base font-bold text-zinc-950 dark:text-zinc-50 tracking-tight">
               AI Knowledge Agent
-            </h1>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
+            </p>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
               Problem-Focused Research
             </p>
           </div>
 
-          {/* Navigation Links */}
           <nav className="space-y-1" aria-label="Sections">
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -151,24 +147,26 @@ export const Navigation: React.FC<NavigationProps> = ({
                   type="button"
                   onClick={() => onSelectSection(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:focus-visible:ring-blue-400 ${
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors text-left ${
                     isActive
-                      ? 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold border-l-2 border-blue-600 dark:border-blue-400'
-                      : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60'
+                      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 font-semibold border border-blue-200 dark:border-blue-800'
+                      : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-900 border border-transparent'
                   }`}
                 >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="w-4 h-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  <span className="flex items-center gap-2 truncate">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-700 dark:text-blue-300' : 'text-zinc-600 dark:text-zinc-400'}`}
+                      aria-hidden="true"
+                    />
                     <span className="truncate">{item.label}</span>
                   </span>
 
-                  {item.count !== null && item.count !== undefined && item.count > 0 && (
+                  {item.count !== null && item.count !== undefined && (
                     <span
-                      aria-label={`${item.count} items`}
-                      className={`text-xs px-2 py-0.5 rounded-full font-mono ${
+                      className={`text-xs px-2 py-0.5 rounded font-mono ${
                         isActive
-                          ? 'bg-blue-200/80 dark:bg-blue-900/60 text-blue-800 dark:text-blue-200'
-                          : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                          ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'
+                          : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
                       }`}
                     >
                       {item.count}
@@ -180,48 +178,60 @@ export const Navigation: React.FC<NavigationProps> = ({
           </nav>
         </div>
 
-        {/* Footer with Theme Selector */}
+        {/* Theme Switcher */}
         <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2 px-1">
-          <div className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Theme</div>
+          <div className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Theme</div>
           <ThemeToggle />
         </div>
       </aside>
 
       {/* Mobile Compact Bar */}
-      <nav
-        aria-label="Mobile Navigation"
-        className="md:hidden sticky top-0 z-40 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-3 py-2 overflow-x-auto scrollbar-none"
-      >
-        <div className="flex items-center gap-1.5 min-w-max">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeSection === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectSection(item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                  isActive
-                    ? 'bg-blue-600 text-white font-semibold'
-                    : 'text-zinc-700 dark:text-zinc-300 bg-zinc-200/70 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{item.label}</span>
-                {item.count !== null && item.count !== undefined && item.count > 0 && (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                    isActive ? 'bg-blue-800 text-white' : 'bg-zinc-300 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300'
-                  }`}>
-                    {item.count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+      <div className="md:hidden sticky top-0 z-40 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-200 dark:border-zinc-800">
+          <span className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
+            AI Knowledge Agent
+          </span>
+          <ThemeToggle />
         </div>
-      </nav>
+        <nav
+          aria-label="Mobile Sections"
+          className="px-4 py-2 overflow-x-auto scrollbar-none"
+        >
+          <div className="flex items-center gap-2 min-w-max">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectSection(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'bg-blue-700 dark:bg-blue-600 text-white font-semibold'
+                      : 'text-zinc-800 dark:text-zinc-200 bg-zinc-200/80 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{item.label}</span>
+                  {item.count !== null && item.count !== undefined && (
+                    <span
+                      className={`text-xs px-1.5 rounded font-mono ${
+                        isActive
+                          ? 'bg-blue-900 text-white'
+                          : 'bg-zinc-300 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
+                      }`}
+                    >
+                      {item.count}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
     </>
   );
 };

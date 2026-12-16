@@ -19,15 +19,23 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
   const [detail, setDetail] = useState<DiscoveryDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [llmConfigured, setLlmConfigured] = useState<boolean | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (discoveryId) {
+      previousFocusRef.current = document.activeElement as HTMLElement | null;
       loadDetail(discoveryId);
+      checkHealth();
     }
+    return () => {
+      if (previousFocusRef.current) {
+        previousFocusRef.current.focus();
+      }
+    };
   }, [discoveryId]);
 
-  // Handle Escape key to close modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -38,12 +46,24 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  // Focus close button on mount
   useEffect(() => {
     if (detail && closeButtonRef.current) {
       closeButtonRef.current.focus();
     }
   }, [detail]);
+
+  const checkHealth = async () => {
+    try {
+      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+      const res = await fetch(`${apiBase}/health`);
+      if (res.ok) {
+        const data = await res.json();
+        setLlmConfigured(Boolean(data.llm_gemini_configured || data.llm_openai_configured));
+      }
+    } catch {
+      setLlmConfigured(null);
+    }
+  };
 
   const loadDetail = async (id: number) => {
     setLoading(true);
@@ -73,7 +93,6 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
 
   const isConfirmed = detail?.status === 'analyzed';
   const statusLabel = isConfirmed ? 'Confirmed' : 'Candidate';
-
   const problemStatement = detail?.understanding?.problem_solved || detail?.title || '';
 
   const firstSeen = detail?.publication_date
@@ -82,7 +101,7 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
         day: 'numeric',
         year: 'numeric'
       })
-    : 'Unknown';
+    : '';
 
   const lastSeen = detail?.collected_at
     ? new Date(detail.collected_at).toLocaleDateString('en-US', {
@@ -98,11 +117,12 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
     hackernews: 'Hacker News',
     reddit: 'Reddit',
     huggingface: 'Hugging Face',
-    blogs: 'AI Research Blogs'
+    blogs: 'AI Research Blogs',
+    twitter: 'X',
+    x: 'X'
   };
   const sourceLabel = detail ? (sourceNameMap[detail.source] || detail.source) : '';
 
-  // Map project feasibility / difficulty to scope badge (weekend, month, research)
   const getScopeBadge = (difficulty: string, feasibility: string): 'weekend' | 'month' | 'research' => {
     const d = (difficulty || '').toLowerCase();
     const f = (feasibility || '').toLowerCase();
@@ -111,55 +131,61 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
     return 'month';
   };
 
-  const isAnalysisAvailable = Boolean(detail?.understanding || detail?.critical_analysis || (detail?.build_opportunities && detail.build_opportunities.length > 0));
+  const hasIdeas = Boolean(detail?.build_opportunities && detail.build_opportunities.length > 0);
+  const analysisOff = !hasIdeas || (llmConfigured === false && detail?.status !== 'analyzed');
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="detail-problem-statement"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/70 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/75 overflow-y-auto"
     >
-      <div className="relative w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg shadow-xl my-8 overflow-hidden flex flex-col max-h-[90vh]">
+      <div className="relative w-full max-w-4xl bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg my-8 overflow-hidden flex flex-col max-h-[90vh]">
         {/* Header Bar */}
-        <div className="flex items-start justify-between p-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
+        <div className="flex items-start justify-between p-4 sm:p-6 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950">
           <div className="space-y-2 pr-4">
-            {/* Top metadata: problem statement, status, first seen, last seen */}
             <div className="flex items-center gap-2 flex-wrap">
               <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded text-xs font-semibold ${
+                className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${
                   isConfirmed
-                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700'
+                    ? 'bg-blue-50 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800'
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-300 dark:border-zinc-700'
                 }`}
               >
                 {statusLabel}
               </span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                First seen: {firstSeen}
-              </span>
-              <span aria-hidden="true" className="text-zinc-400">•</span>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                Last seen: {lastSeen}
-              </span>
+              {firstSeen && (
+                <span className="text-xs text-zinc-700 dark:text-zinc-300">
+                  First seen: {firstSeen}
+                </span>
+              )}
+              {lastSeen && (
+                <>
+                  <span aria-hidden="true" className="text-zinc-500 dark:text-zinc-400">•</span>
+                  <span className="text-xs text-zinc-700 dark:text-zinc-300">
+                    Last seen: {lastSeen}
+                  </span>
+                </>
+              )}
             </div>
 
-            <h1 id="detail-problem-statement" className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-zinc-100 tracking-tight leading-snug">
-              {problemStatement}
+            <h1 id="detail-problem-statement" className="text-zinc-950 dark:text-zinc-50 tracking-tight">
+              {loading ? 'Loading problem details...' : problemStatement}
             </h1>
           </div>
 
-          {/* Action buttons */}
           <div className="flex items-center gap-2 shrink-0">
             {detail && (
               <button
                 type="button"
                 onClick={handleToggleSave}
                 aria-label={detail.is_saved ? 'Remove from library' : 'Save to library'}
-                className={`p-2 rounded-md border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                aria-pressed={detail.is_saved}
+                className={`p-2 rounded-md border transition-colors ${
                   detail.is_saved
-                    ? 'bg-amber-100 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
-                    : 'bg-white dark:bg-zinc-800 border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
+                    ? 'bg-blue-50 dark:bg-blue-950/70 border-blue-300 dark:border-blue-700 text-blue-800 dark:text-blue-200'
+                    : 'bg-white dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50'
                 }`}
               >
                 <Bookmark className={`w-4 h-4 ${detail.is_saved ? 'fill-current' : ''}`} aria-hidden="true" />
@@ -171,7 +197,7 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close details"
-              className="p-2 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="p-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-zinc-50"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -179,22 +205,22 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
         </div>
 
         {/* Modal Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-8 text-base">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 text-base">
           {loading && (
             <div className="space-y-4" aria-busy="true" aria-label="Loading details">
               <div className="h-6 w-1/3 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
-              <div className="h-20 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
-              <div className="h-20 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
+              <div className="h-24 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
+              <div className="h-24 bg-zinc-200 dark:bg-zinc-800 rounded animate-pulse"></div>
             </div>
           )}
 
           {error && (
-            <div role="alert" className="p-4 rounded-md border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 text-red-900 dark:text-red-200 text-sm space-y-2">
+            <div role="alert" className="p-4 rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-950 dark:text-red-100 text-sm space-y-2">
               <p>{error}</p>
               <button
                 type="button"
                 onClick={() => discoveryId && loadDetail(discoveryId)}
-                className="px-3 py-1.5 text-xs font-semibold rounded-md bg-red-800 text-white"
+                className="px-3 py-1.5 text-xs font-semibold rounded-md bg-red-800 text-white hover:bg-red-900"
               >
                 Retry
               </button>
@@ -203,162 +229,161 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
 
           {!loading && !error && detail && (
             <>
-              {/* SECTION: Evidence */}
-              <section aria-labelledby="heading-evidence" className="space-y-3">
-                <h2 id="heading-evidence" className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
+              {/* Evidence */}
+              <section aria-labelledby="heading-evidence" className="space-y-4">
+                <h2 id="heading-evidence" className="text-zinc-950 dark:text-zinc-50">
                   Evidence
                 </h2>
 
-                <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-3">
-                  <div className="flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-400 flex-wrap gap-2">
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">{sourceLabel}</span>
+                <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-2">
+                  <div className="flex items-center justify-between text-xs text-zinc-700 dark:text-zinc-300 flex-wrap gap-2">
+                    <span className="font-semibold text-zinc-950 dark:text-zinc-50">{sourceLabel}</span>
                     <span>Date: {firstSeen}</span>
                     {detail.url && (
                       <a
                         href={detail.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                        className="text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 font-medium"
                       >
-                        <span>View original record</span>
+                        <span>View source</span>
                         <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                         <span className="sr-only">(opens in a new tab)</span>
                       </a>
                     )}
                   </div>
 
-                  {/* Excerpt in quote block with note "Excerpt found in source." */}
-                  <blockquote className="border-l-2 border-zinc-400 dark:border-zinc-600 pl-3 py-1 text-sm text-zinc-700 dark:text-zinc-300 italic">
-                    "{detail.raw_content || detail.understanding?.simple_explanation || detail.title}"
-                  </blockquote>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                    Excerpt found in source.
-                  </p>
+                  {detail.raw_content ? (
+                    <>
+                      <blockquote className="border-l-2 border-zinc-400 dark:border-zinc-600 pl-4 py-1 text-sm text-zinc-800 dark:text-zinc-200 italic">
+                        "{detail.raw_content}"
+                      </blockquote>
+                      <p className="text-xs text-zinc-700 dark:text-zinc-300 font-medium">
+                        Excerpt found in source.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-zinc-700 dark:text-zinc-300">
+                      No excerpt available in stored record.
+                    </p>
+                  )}
                 </div>
               </section>
 
-              {/* SECTION: Existing solutions */}
-              <section aria-labelledby="heading-existing-solutions" className="space-y-3">
-                <h2 id="heading-existing-solutions" className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                  Existing Solutions
+              {/* Existing solutions */}
+              <section aria-labelledby="heading-existing-solutions" className="space-y-4">
+                <h2 id="heading-existing-solutions" className="text-zinc-950 dark:text-zinc-50">
+                  Existing solutions
                 </h2>
 
-                {detail.understanding && (
-                  <div className="space-y-3">
-                    <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">
-                          {detail.title}
-                        </span>
-                        {detail.url && (
-                          <a
-                            href={detail.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                          >
-                            <span>Link</span>
-                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                          </a>
-                        )}
-                      </div>
+                <div className="space-y-2">
+                  <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <h3 className="text-zinc-950 dark:text-zinc-50">
+                        {detail.title}
+                      </h3>
+                      {detail.url && (
+                        <a
+                          href={detail.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 font-medium"
+                        >
+                          <span>Link</span>
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span className="sr-only">(opens in a new tab)</span>
+                        </a>
+                      )}
+                    </div>
 
-                      {/* The Gap */}
-                      <div className="text-sm text-zinc-700 dark:text-zinc-300 space-y-1">
-                        <span className="font-semibold text-zinc-900 dark:text-zinc-100 block text-xs">The Gap:</span>
-                        {detail.critical_analysis?.limitations && detail.critical_analysis.limitations.length > 0 ? (
-                          <ul className="list-disc list-inside space-y-1 text-xs">
-                            {detail.critical_analysis.limitations.map((lim, idx) => (
-                              <li key={idx}>{lim}</li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                            High computational overhead and unaddressed edge-case distributions.
-                          </p>
-                        )}
-                      </div>
+                    <div className="text-sm text-zinc-800 dark:text-zinc-200 space-y-1">
+                      <span className="font-semibold text-zinc-950 dark:text-zinc-50 block text-xs">The gap:</span>
+                      {detail.critical_analysis?.limitations && detail.critical_analysis.limitations.length > 0 ? (
+                        <ul className="list-disc list-inside space-y-1 text-sm">
+                          {detail.critical_analysis.limitations.map((lim, idx) => (
+                            <li key={idx}>{lim}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-zinc-700 dark:text-zinc-300">
+                          {llmConfigured === false ? 'Analysis off: no LLM key configured.' : 'None found.'}
+                        </p>
+                      )}
                     </div>
                   </div>
-                )}
 
-                {/* If open source repos exist */}
-                {detail.open_source_opportunities && detail.open_source_opportunities.length > 0 && (
-                  <div className="space-y-2">
-                    {detail.open_source_opportunities.map((repo, idx) => (
-                      <div key={idx} className="p-3 rounded-md border border-zinc-200 dark:border-zinc-800 text-xs flex items-center justify-between">
-                        <div>
-                          <span className="font-semibold text-zinc-900 dark:text-zinc-100 block">{repo.repo_name}</span>
-                          <span className="text-zinc-600 dark:text-zinc-400">Gap: {repo.proposed_feature}</span>
+                  {detail.open_source_opportunities && detail.open_source_opportunities.length > 0 && (
+                    <div className="space-y-2">
+                      {detail.open_source_opportunities.map((repo, idx) => (
+                        <div key={idx} className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="space-y-1">
+                            <span className="font-semibold text-zinc-950 dark:text-zinc-50 block text-sm">{repo.repo_name}</span>
+                            <span className="text-sm text-zinc-700 dark:text-zinc-300 block">Gap: {repo.proposed_feature}</span>
+                          </div>
+                          {repo.repo_url && (
+                            <a
+                              href={repo.repo_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 shrink-0 font-medium"
+                            >
+                              <span>Link</span>
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span className="sr-only">(opens in a new tab)</span>
+                            </a>
+                          )}
                         </div>
-                        {repo.repo_url && (
-                          <a
-                            href={repo.repo_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-blue-700 dark:text-blue-400 hover:underline inline-flex items-center gap-1 shrink-0 ml-2"
-                          >
-                            <span>Repo</span>
-                            <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                          </a>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {!detail.understanding && (!detail.open_source_opportunities || detail.open_source_opportunities.length === 0) && (
-                  <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                    None found.
-                  </p>
-                )}
+                      ))}
+                    </div>
+                  )}
+                </div>
               </section>
 
-              {/* SECTION: Project ideas */}
-              <section aria-labelledby="heading-project-ideas" className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 id="heading-project-ideas" className="text-lg font-bold text-zinc-900 dark:text-zinc-100">
-                    Project Ideas
+              {/* Project ideas */}
+              <section aria-labelledby="heading-project-ideas" className="space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 id="heading-project-ideas" className="text-zinc-950 dark:text-zinc-50">
+                    Project ideas
                   </h2>
-                  <span className="text-xs px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border border-zinc-200 dark:border-zinc-700">
+                  <span className="text-xs px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-zinc-700 font-medium">
                     AI-generated
                   </span>
                 </div>
 
-                {/* Empty State: If analysis is off */}
-                {!isAnalysisAvailable ? (
-                  <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-600 dark:text-zinc-400">
+                {analysisOff && !hasIdeas ? (
+                  <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-700 dark:text-zinc-300">
                     Analysis off: no LLM key configured.
                   </div>
+                ) : !hasIdeas ? (
+                  <div className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-sm text-zinc-700 dark:text-zinc-300">
+                    No project ideas generated for this record.
+                  </div>
                 ) : (
-                  <div className="grid grid-cols-1 gap-3">
-                    {detail.build_opportunities?.map((idea, idx) => {
+                  <div className="grid grid-cols-1 gap-4">
+                    {detail.build_opportunities.map((idea, idx) => {
                       const scope = getScopeBadge(idea.difficulty, idea.feasibility);
                       return (
                         <div
                           key={idx}
                           className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-2"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-zinc-900 dark:text-zinc-100 text-sm">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <h3 className="text-zinc-950 dark:text-zinc-50">
                               {idea.project_name}
-                            </span>
-                            {/* Scope badge: weekend, month, research */}
-                            <span className="text-xs px-2 py-0.5 rounded uppercase font-mono font-medium tracking-wide bg-blue-100 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                              {scope}
-                            </span>
+                            </h3>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs px-2 py-0.5 rounded uppercase font-mono font-semibold tracking-wide bg-blue-50 dark:bg-blue-950/70 text-blue-800 dark:text-blue-200 border border-blue-200 dark:border-blue-800">
+                                {scope}
+                              </span>
+                              <span className="text-xs px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-300 dark:border-zinc-700">
+                                AI-generated
+                              </span>
+                            </div>
                           </div>
 
                           <p className="text-sm text-zinc-700 dark:text-zinc-300 leading-normal">
                             {idea.description}
                           </p>
-
-                          {idea.technical_stack && idea.technical_stack.length > 0 && (
-                            <div className="text-xs text-zinc-500 dark:text-zinc-400">
-                              <span>Stack: </span>
-                              <span>{idea.technical_stack.join(', ')}</span>
-                            </div>
-                          )}
                         </div>
                       );
                     })}
