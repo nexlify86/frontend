@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
 import { Navigation } from '../components/Navigation';
 import { Header } from '../components/Header';
 import { DiscoveryCard } from '../components/DiscoveryCard';
@@ -51,8 +51,33 @@ const SECTION_TITLES: Record<string, { title: string; subtitle: string }> = {
   }
 };
 
+function getTodayKey() {
+  return `ai_knowledge_runs_${new Date().toISOString().slice(0, 10)}`;
+}
+
+function subscribeRuns(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('runs-change', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('runs-change', callback);
+  };
+}
+
+function getRunsSnapshot(): number {
+  const stored = localStorage.getItem(getTodayKey());
+  if (stored !== null) {
+    const parsed = parseInt(stored, 10);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return 10;
+}
+
+function getServerRunsSnapshot(): number {
+  return 10;
+}
+
 export default function Home() {
-  // Default section: Problem Explorer
   const [activeSection, setActiveSection] = useState('problems');
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [discoveries, setDiscoveries] = useState<DiscoverySummary[]>([]);
@@ -63,7 +88,7 @@ export default function Home() {
   // Pipeline run state
   const [isScanning, setIsScanning] = useState(false);
   const [scanStartTime, setScanStartTime] = useState<string | null>(null);
-  const [remainingRunsToday, setRemainingRunsToday] = useState(10);
+  const remainingRunsToday = useSyncExternalStore(subscribeRuns, getRunsSnapshot, getServerRunsSnapshot);
 
   // Search and Pagination
   const [search, setSearch] = useState('');
@@ -76,85 +101,107 @@ export default function Home() {
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
 
-  useEffect(() => {
-    const todayKey = `ai_knowledge_runs_${new Date().toISOString().slice(0, 10)}`;
-    const stored = localStorage.getItem(todayKey);
-    if (stored !== null) {
-      const parsed = parseInt(stored, 10);
-      if (!Number.isNaN(parsed)) {
-        setRemainingRunsToday(parsed);
-      }
-    }
-    loadStats();
-  }, []);
-
-  const loadStats = async () => {
+  const loadStats = useCallback(async () => {
     try {
       const data = await fetchStats();
       setStats(data);
     } catch (err) {
       console.error('Failed to load stats', err);
     }
-  };
+  }, []);
+
+  const getDiscoveriesParams = useCallback(() => {
+    let sourceFilter: string | undefined = undefined;
+    let savedOnly = false;
+
+    if (activeSection === 'github') {
+      sourceFilter = 'github';
+    } else if (activeSection === 'reddit') {
+      sourceFilter = 'reddit';
+    } else if (activeSection === 'x') {
+      sourceFilter = 'twitter';
+    } else if (activeSection === 'papers') {
+      sourceFilter = 'arxiv';
+    } else if (activeSection === 'saved') {
+      savedOnly = true;
+    }
+
+    return {
+      source: sourceFilter,
+      category: selectedCategory && selectedCategory !== 'All Categories' ? selectedCategory : undefined,
+      search: search || undefined,
+      saved_only: savedOnly,
+      page,
+      limit: 18
+    };
+  }, [activeSection, selectedCategory, search, page]);
 
   const loadDiscoveries = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      let sourceFilter: string | undefined = undefined;
-      let savedOnly = false;
-
-      if (activeSection === 'github') {
-        sourceFilter = 'github';
-      } else if (activeSection === 'reddit') {
-        sourceFilter = 'reddit';
-      } else if (activeSection === 'x') {
-        sourceFilter = 'twitter';
-      } else if (activeSection === 'papers') {
-        sourceFilter = 'arxiv';
-      } else if (activeSection === 'saved') {
-        savedOnly = true;
-      }
-
-      const res = await fetchDiscoveries({
-        source: sourceFilter,
-        category: selectedCategory && selectedCategory !== 'All Categories' ? selectedCategory : undefined,
-        search: search || undefined,
-        saved_only: savedOnly,
-        page,
-        limit: 18
-      });
-
+      const res = await fetchDiscoveries(getDiscoveriesParams());
       setDiscoveries(res.items);
       setTotalDiscoveries(res.total);
       setTotalPages(res.total_pages);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load discoveries. Please check your connection and retry.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load discoveries. Please check your connection and retry.');
     } finally {
       setLoading(false);
     }
-  }, [activeSection, selectedCategory, search, page]);
+  }, [getDiscoveriesParams]);
 
   useEffect(() => {
-    if (['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(activeSection)) {
-      loadDiscoveries();
-    }
-  }, [activeSection, loadDiscoveries]);
-
-  useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | undefined;
-    if (isScanning) {
-      interval = setInterval(async () => {
-        await loadStats();
-        if (['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(activeSection)) {
-          await loadDiscoveries();
-        }
-      }, 5000);
-    }
+    let active = true;
+    fetchStats()
+      .then((data) => {
+        if (active) setStats(data);
+      })
+      .catch((err) => {
+        console.error('Failed to load stats', err);
+      });
     return () => {
-      if (interval) clearInterval(interval);
+      active = false;
     };
-  }, [isScanning, activeSection, loadDiscoveries]);
+  }, []);
+
+  useEffect(() => {
+    if (!['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(activeSection)) {
+      return;
+    }
+    let active = true;
+    fetchDiscoveries(getDiscoveriesParams())
+      .then((res) => {
+        if (active) {
+          setDiscoveries(res.items);
+          setTotalDiscoveries(res.total);
+          setTotalPages(res.total_pages);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load discoveries. Please check your connection and retry.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeSection, getDiscoveriesParams]);
+
+  useEffect(() => {
+    if (!isScanning) return;
+    const interval = setInterval(async () => {
+      await loadStats();
+      if (['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(activeSection)) {
+        await loadDiscoveries();
+      }
+    }, 5000);
+    return () => clearInterval(interval);
+  }, [isScanning, activeSection, loadStats, loadDiscoveries]);
 
   const handleToggleSave = async (id: number) => {
     try {
@@ -172,12 +219,9 @@ export default function Home() {
     setIsScanning(true);
     const now = new Date().toLocaleTimeString();
     setScanStartTime(now);
-    setRemainingRunsToday((prev) => {
-      const next = Math.max(0, prev - 1);
-      const todayKey = `ai_knowledge_runs_${new Date().toISOString().slice(0, 10)}`;
-      localStorage.setItem(todayKey, String(next));
-      return next;
-    });
+    const next = Math.max(0, getRunsSnapshot() - 1);
+    localStorage.setItem(getTodayKey(), String(next));
+    window.dispatchEvent(new Event('runs-change'));
     setTimeout(() => {
       setIsScanning(false);
       setScanStartTime(null);
@@ -199,6 +243,9 @@ export default function Home() {
       <Navigation
         activeSection={activeSection}
         onSelectSection={(section) => {
+          if (['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(section)) {
+            setLoading(true);
+          }
           setActiveSection(section);
           setPage(1);
         }}
@@ -211,6 +258,7 @@ export default function Home() {
         <Header
           searchQuery={search}
           onSearchChange={(q) => {
+            setLoading(true);
             setSearch(q);
             setPage(1);
           }}
@@ -287,6 +335,7 @@ export default function Home() {
                     role="tab"
                     aria-selected={selectedCategory === c}
                     onClick={() => {
+                      setLoading(true);
                       setSelectedCategory(c);
                       setPage(1);
                     }}
@@ -366,7 +415,10 @@ export default function Home() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setPage((p) => Math.max(1, p - 1))}
+                          onClick={() => {
+                            setLoading(true);
+                            setPage((p) => Math.max(1, p - 1));
+                          }}
                           disabled={page === 1}
                           className="px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-zinc-100 disabled:bg-zinc-100 disabled:text-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-400 disabled:cursor-not-allowed hover:bg-zinc-100 dark:hover:bg-zinc-800"
                         >
@@ -374,7 +426,10 @@ export default function Home() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                          onClick={() => {
+                            setLoading(true);
+                            setPage((p) => Math.min(totalPages, p + 1));
+                          }}
                           disabled={page === totalPages}
                           className="px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-zinc-100 disabled:bg-zinc-100 disabled:text-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-400 disabled:cursor-not-allowed hover:bg-zinc-100 dark:hover:bg-zinc-800"
                         >

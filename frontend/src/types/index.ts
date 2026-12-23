@@ -8,7 +8,7 @@ export interface DiscoverySummary {
   publication_date: string;
   collected_at: string;
   category: string;
-  metrics: Record<string, any>;
+  metrics: Record<string, unknown>;
   status: 'discovered' | 'analyzing' | 'analyzed' | 'failed';
   novelty_score: number;
   is_saved: boolean;
@@ -67,7 +67,7 @@ export interface DiscoveryDetail {
   collected_at: string;
   category: string;
   raw_content: string;
-  metrics: Record<string, any>;
+  metrics: Record<string, unknown>;
   status: string;
   novelty_score: number;
   is_saved: boolean;

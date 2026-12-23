@@ -30,16 +30,38 @@ export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
         search: searchFilter || undefined
       });
       setItems(data.items);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load open source opportunities. Please retry.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load open source opportunities. Please retry.');
     } finally {
       setLoading(false);
     }
   }, [difficulty, contributionType, searchFilter]);
 
   useEffect(() => {
-    loadOpportunities();
-  }, [loadOpportunities]);
+    let active = true;
+    fetchOpenSourceOpportunities({
+      difficulty: difficulty || undefined,
+      contribution_type: contributionType || undefined,
+      search: searchFilter || undefined
+    })
+      .then((data) => {
+        if (active) {
+          setItems(data.items);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load open source opportunities. Please retry.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [difficulty, contributionType, searchFilter]);
 
   return (
     <div className="space-y-6">
@@ -55,7 +77,10 @@ export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
         <select
           value={difficulty}
           aria-label="Filter by difficulty"
-          onChange={(e) => setDifficulty(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setDifficulty(e.target.value);
+          }}
           className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-md px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100"
         >
           <option value="">All Difficulties</option>
@@ -67,7 +92,10 @@ export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
         <select
           value={contributionType}
           aria-label="Filter by contribution type"
-          onChange={(e) => setContributionType(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setContributionType(e.target.value);
+          }}
           className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-md px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100"
         >
           <option value="">All Contribution Types</option>

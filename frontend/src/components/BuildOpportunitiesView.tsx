@@ -31,16 +31,38 @@ export const BuildOpportunitiesView: React.FC<BuildOpportunitiesViewProps> = ({
         search: searchFilter || undefined
       });
       setItems(data.items);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load build ideas. Please retry.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load build ideas. Please retry.');
     } finally {
       setLoading(false);
     }
   }, [feasibility, difficulty, searchFilter]);
 
   useEffect(() => {
-    loadOpportunities();
-  }, [loadOpportunities]);
+    let active = true;
+    fetchBuildOpportunities({
+      feasibility: feasibility || undefined,
+      difficulty: difficulty || undefined,
+      search: searchFilter || undefined
+    })
+      .then((data) => {
+        if (active) {
+          setItems(data.items);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load build ideas. Please retry.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [feasibility, difficulty, searchFilter]);
 
   const copyBlueprint = (item: BuildOpportunityItem, idx: number) => {
     const text = `# ${item.project_name}\n${item.tagline}\n\nInspired by: ${item.discovery_title} (${item.discovery_url})\nCategory: ${item.category}\nFeasibility: ${item.feasibility} | Difficulty: ${item.difficulty}\n\n## Description\n${item.description}\n\n## Technical Architecture\n${item.architecture_overview}\n\n## Tech Stack\n${item.technical_stack.join(', ')}\n\n## Value Proposition\n${item.why_valuable}`;
@@ -71,7 +93,10 @@ export const BuildOpportunitiesView: React.FC<BuildOpportunitiesViewProps> = ({
         <select
           value={feasibility}
           aria-label="Filter by feasibility"
-          onChange={(e) => setFeasibility(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setFeasibility(e.target.value);
+          }}
           className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-md px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100"
         >
           <option value="">All Feasibilities</option>
@@ -83,7 +108,10 @@ export const BuildOpportunitiesView: React.FC<BuildOpportunitiesViewProps> = ({
         <select
           value={difficulty}
           aria-label="Filter by difficulty"
-          onChange={(e) => setDifficulty(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setDifficulty(e.target.value);
+          }}
           className="bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-md px-3 py-2 text-xs text-zinc-900 dark:text-zinc-100"
         >
           <option value="">All Difficulties</option>

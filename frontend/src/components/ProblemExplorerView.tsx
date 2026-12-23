@@ -31,16 +31,38 @@ export const ProblemExplorerView: React.FC<ProblemExplorerViewProps> = ({
         limit: 100
       });
       setItems(data.items);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load confirmed problems. Please retry.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load confirmed problems. Please retry.');
     } finally {
       setLoading(false);
     }
   }, [searchFilter]);
 
   useEffect(() => {
-    loadProblems();
-  }, [loadProblems]);
+    let active = true;
+    fetchDiscoveries({
+      status: 'analyzed',
+      search: searchFilter || undefined,
+      limit: 100
+    })
+      .then((data) => {
+        if (active) {
+          setItems(data.items);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load confirmed problems. Please retry.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [searchFilter]);
 
   const handleToggleSave = async (id: number) => {
     try {

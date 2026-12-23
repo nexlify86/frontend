@@ -48,8 +48,8 @@ export const CustomTargetModal: React.FC<CustomTargetModalProps> = ({
       setTitle('');
       onSuccess(res.id);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Failed to analyze custom URL. Please verify the URL and retry.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to analyze custom URL. Please verify the URL and retry.');
     } finally {
       setLoading(false);
     }

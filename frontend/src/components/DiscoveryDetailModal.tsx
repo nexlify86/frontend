@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { X, ExternalLink, Bookmark } from 'lucide-react';
 import { DiscoveryDetail } from '../types';
 import { fetchDiscoveryDetail, toggleSaveDiscovery } from '../lib/api';
@@ -17,19 +17,60 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
   onDiscoveryUpdated
 }) => {
   const [detail, setDetail] = useState<DiscoveryDetail | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [llmConfigured, setLlmConfigured] = useState<boolean | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    if (discoveryId) {
-      previousFocusRef.current = document.activeElement as HTMLElement | null;
-      loadDetail(discoveryId);
-      checkHealth();
+  const loadDetail = useCallback(async (id: number) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await fetchDiscoveryDetail(id);
+      setDetail(data);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to load details. Please retry.');
+    } finally {
+      setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    if (!discoveryId) return;
+    let active = true;
+    previousFocusRef.current = document.activeElement as HTMLElement | null;
+
+    fetchDiscoveryDetail(discoveryId)
+      .then((data) => {
+        if (active) {
+          setDetail(data);
+          setError(null);
+        }
+      })
+      .catch((err: unknown) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : 'Failed to load details. Please retry.');
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
+    fetch(`${apiBase}/health`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setLlmConfigured(Boolean(data.llm_gemini_configured || data.llm_openai_configured));
+        }
+      })
+      .catch(() => {
+        if (active) setLlmConfigured(null);
+      });
+
     return () => {
+      active = false;
       if (previousFocusRef.current) {
         previousFocusRef.current.focus();
       }
@@ -51,32 +92,6 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
       closeButtonRef.current.focus();
     }
   }, [detail]);
-
-  const checkHealth = async () => {
-    try {
-      const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
-      const res = await fetch(`${apiBase}/health`);
-      if (res.ok) {
-        const data = await res.json();
-        setLlmConfigured(Boolean(data.llm_gemini_configured || data.llm_openai_configured));
-      }
-    } catch {
-      setLlmConfigured(null);
-    }
-  };
-
-  const loadDetail = async (id: number) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchDiscoveryDetail(id);
-      setDetail(data);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load details. Please retry.');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleToggleSave = async () => {
     if (!detail) return;
@@ -256,7 +271,7 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
                   {detail.raw_content ? (
                     <>
                       <blockquote className="border-l-2 border-zinc-400 dark:border-zinc-600 pl-4 py-1 text-sm text-zinc-800 dark:text-zinc-200 italic">
-                        "{detail.raw_content}"
+                        &ldquo;{detail.raw_content}&rdquo;
                       </blockquote>
                       <p className="text-xs text-zinc-700 dark:text-zinc-300 font-medium">
                         Excerpt found in source.

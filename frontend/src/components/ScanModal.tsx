@@ -56,8 +56,8 @@ export const ScanModal: React.FC<ScanModalProps> = ({
       await triggerScan(selectedSources, maxItems);
       onScanStarted();
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Scan trigger failed. Please check your network and retry.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Scan trigger failed. Please check your network and retry.');
     } finally {
       setLoading(false);
     }

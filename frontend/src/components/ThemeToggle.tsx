@@ -1,12 +1,35 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useSyncExternalStore } from 'react';
 import { Sun, Moon, Laptop } from 'lucide-react';
 
-export function ThemeToggle() {
-  const [theme, setTheme] = useState<'system' | 'light' | 'dark'>('system');
+type ThemeMode = 'system' | 'light' | 'dark';
 
-  const applyTheme = useCallback((t: 'system' | 'light' | 'dark') => {
+function subscribeTheme(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener('theme-change', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('theme-change', callback);
+  };
+}
+
+function getThemeSnapshot(): ThemeMode {
+  const saved = localStorage.getItem('theme');
+  if (saved === 'light' || saved === 'dark' || saved === 'system') {
+    return saved;
+  }
+  return 'system';
+}
+
+function getServerSnapshot(): ThemeMode {
+  return 'system';
+}
+
+export function ThemeToggle() {
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getServerSnapshot);
+
+  const applyTheme = useCallback((t: ThemeMode) => {
     const root = document.documentElement;
     if (t === 'dark') {
       root.classList.add('dark');
@@ -23,26 +46,22 @@ export function ThemeToggle() {
   }, []);
 
   useEffect(() => {
-    const saved = localStorage.getItem('theme') as 'system' | 'light' | 'dark' | null;
-    const initial = saved || 'system';
-    setTheme(initial);
-    applyTheme(initial);
+    applyTheme(theme);
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     const handleChange = () => {
-      const current = (localStorage.getItem('theme') as 'system' | 'light' | 'dark' | null) || 'system';
-      if (current === 'system') {
+      if (getThemeSnapshot() === 'system') {
         applyTheme('system');
       }
     };
     mediaQuery.addEventListener('change', handleChange);
     return () => mediaQuery.removeEventListener('change', handleChange);
-  }, [applyTheme]);
+  }, [theme, applyTheme]);
 
-  const handleSelect = (nextTheme: 'system' | 'light' | 'dark') => {
-    setTheme(nextTheme);
+  const handleSelect = (nextTheme: ThemeMode) => {
     localStorage.setItem('theme', nextTheme);
     applyTheme(nextTheme);
+    window.dispatchEvent(new Event('theme-change'));
   };
 
   return (
