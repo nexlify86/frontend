@@ -170,7 +170,7 @@ export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
                   )}
                 </div>
 
-                <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50 line-clamp-2 leading-snug">
+                <h2 className="text-base font-bold text-zinc-950 dark:text-zinc-50 line-clamp-2 leading-snug">
                   <button
                     type="button"
                     onClick={() => onSelectDiscovery(item.discovery_id)}
@@ -178,7 +178,7 @@ export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
                   >
                     {item.proposed_feature}
                   </button>
-                </h3>
+                </h2>
 
                 <p className="text-xs text-zinc-700 dark:text-zinc-300 font-mono truncate">
                   Repo: {item.repo_name}

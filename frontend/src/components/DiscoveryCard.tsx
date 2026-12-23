@@ -46,7 +46,7 @@ export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({
       <div className="space-y-4">
         {/* Top Row: 1. Problem statement + Bookmark */}
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50 line-clamp-2 leading-snug">
+          <h2 className="text-base font-bold text-zinc-950 dark:text-zinc-50 line-clamp-2 leading-snug">
             <button
               type="button"
               onClick={() => onSelect(discovery)}
@@ -54,7 +54,7 @@ export const DiscoveryCard: React.FC<DiscoveryCardProps> = ({
             >
               {problemStatement}
             </button>
-          </h3>
+          </h2>
 
           {/* Bookmark button positioned above stretched card link */}
           <div className="relative z-10 group/btn shrink-0">

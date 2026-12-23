@@ -168,7 +168,7 @@ export const BuildOpportunitiesView: React.FC<BuildOpportunitiesViewProps> = ({
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50 line-clamp-2 leading-snug">
+                    <h2 className="text-base font-bold text-zinc-950 dark:text-zinc-50 line-clamp-2 leading-snug">
                       <button
                         type="button"
                         onClick={() => onSelectDiscovery(item.discovery_id)}
@@ -176,7 +176,7 @@ export const BuildOpportunitiesView: React.FC<BuildOpportunitiesViewProps> = ({
                       >
                         {item.project_name}
                       </button>
-                    </h3>
+                    </h2>
 
                     <div className="relative z-10 shrink-0">
                       <button
