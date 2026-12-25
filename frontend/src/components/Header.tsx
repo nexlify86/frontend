@@ -25,14 +25,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const confirmedProblems = stats?.analyzed_count ?? 0;
   const newToday = stats?.discoveries_today ?? 0;
-
-  const isLastScanToday = stats?.last_scan
-    ? new Date(stats.last_scan).toDateString() === new Date().toDateString()
-    : false;
-  const activeSourceCount = stats?.sources_breakdown
-    ? Object.values(stats.sources_breakdown).filter((count) => count > 0).length
-    : 0;
-  const sourcesCheckedToday = (newToday > 0 || isLastScanToday) ? activeSourceCount : 0;
+  const sourcesCheckedToday = stats?.sources_checked_today ?? 0;
 
   return (
     <section

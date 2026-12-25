@@ -38,6 +38,8 @@ class BuildOpportunityDTO(BaseModel):
     difficulty: str = "Intermediate"
     architecture_overview: str = ""
     why_valuable: str = ""
+    source_url: str = ""
+    source_excerpt: str = ""
 
 class OpenSourceOpportunityDTO(BaseModel):
     id: Optional[int] = None
@@ -47,6 +49,8 @@ class OpenSourceOpportunityDTO(BaseModel):
     proposed_feature: str
     implementation_steps: List[str] = []
     difficulty: str = "Intermediate"
+    source_url: str = ""
+    source_excerpt: str = ""
 
 class DiscoverySummaryDTO(BaseModel):
     id: int
@@ -105,6 +109,7 @@ class SaveToggleRequest(BaseModel):
 class DashboardStatsDTO(BaseModel):
     total_discoveries: int
     discoveries_today: int
+    sources_checked_today: int = 0
     analyzed_count: int
     build_ideas_count: int
     opensource_ideas_count: int

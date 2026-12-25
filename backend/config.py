@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 class Settings(BaseModel):
-    PROJECT_NAME: str = "AI Knowledge Agent"
+    PROJECT_NAME: str = "Un-Melty"
     VERSION: str = "1.0.0"
     API_PREFIX: str = "/api"
     

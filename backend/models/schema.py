@@ -14,6 +14,7 @@ class Discovery(Base):
     author = Column(String(255), default="Unknown")
     publication_date = Column(DateTime, default=datetime.utcnow)
     collected_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
     category = Column(String(100), default="General AI", index=True)
     raw_content = Column(Text, default="")
     metrics = Column(JSON, default=dict)  # {"stars": 120, "points": 85, "comments": 20, "downloads": 500}
@@ -68,6 +69,9 @@ class BuildOpportunity(Base):
     difficulty = Column(String(50), default="Intermediate")  # Beginner, Intermediate, Advanced
     architecture_overview = Column(Text, default="")
     why_valuable = Column(Text, default="")
+    source_url = Column(String(1000), default="")
+    source_excerpt = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
 
     discovery = relationship("Discovery", back_populates="build_opportunities")
 
@@ -82,6 +86,9 @@ class OpenSourceOpportunity(Base):
     proposed_feature = Column(Text, nullable=False)
     implementation_steps = Column(JSON, default=list)
     difficulty = Column(String(50), default="Intermediate")  # Good First Issue, Intermediate, Advanced
+    source_url = Column(String(1000), default="")
+    source_excerpt = Column(Text, default="")
+    created_at = Column(DateTime, default=datetime.utcnow)
 
     discovery = relationship("Discovery", back_populates="open_source_opportunities")
 

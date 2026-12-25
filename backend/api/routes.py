@@ -29,6 +29,16 @@ from backend.models.dto import (
     DashboardStatsDTO
 )
 from backend.agents.pipeline import research_pipeline
+from backend.services.quality import extract_real_github_repo, get_utc_day_start_for_user
+
+# ==============================================================================
+# Unified Section Count Definitions (shared by /stats and list endpoints):
+# - Overview:         COUNT(Discovery.id) — all stored Discovery rows.
+# - Problem Explorer: COUNT(Discovery.id) WHERE status == 'analyzed'.
+# - Build Ideas:      COUNT(BuildOpportunity.id) WHERE source_url != '' AND source_excerpt != ''.
+# - Open Source:      COUNT(OpenSourceOpportunity.id) WHERE source_url != '' AND source_excerpt != ''.
+# - Library:          COUNT(Discovery.id) WHERE is_saved == True.
+# ==============================================================================
 
 router = APIRouter()
 
@@ -96,6 +106,8 @@ async def get_discoveries(
     for d in discoveries:
         problem = d.understanding.problem_solved if d.understanding else None
         explanation = d.understanding.simple_explanation if d.understanding else None
+        valid_builds = [b for b in (d.build_opportunities or []) if b.source_url and b.source_excerpt]
+        valid_os = [o for o in (d.open_source_opportunities or []) if o.source_url and o.source_excerpt]
         items.append(DiscoverySummaryDTO(
             id=d.id,
             external_id=d.external_id,
@@ -112,8 +124,8 @@ async def get_discoveries(
             is_saved=d.is_saved,
             problem_solved=problem,
             simple_explanation=explanation,
-            build_opportunities_count=len(d.build_opportunities) if d.build_opportunities else 0,
-            opensource_opportunities_count=len(d.open_source_opportunities) if d.open_source_opportunities else 0
+            build_opportunities_count=len(valid_builds),
+            opensource_opportunities_count=len(valid_os)
         ))
 
     return {
@@ -168,23 +180,32 @@ async def get_discovery_detail(discovery_id: int, db: AsyncSession = Depends(get
             feasibility=b.feasibility,
             difficulty=b.difficulty,
             architecture_overview=b.architecture_overview,
-            why_valuable=b.why_valuable
+            why_valuable=b.why_valuable,
+            source_url=b.source_url or "",
+            source_excerpt=b.source_excerpt or "",
         )
         for b in (d.build_opportunities or [])
+        if b.source_url and b.source_excerpt
     ]
 
-    open_dtos = [
-        OpenSourceOpportunityDTO(
-            id=o.id,
-            repo_name=o.repo_name,
-            repo_url=o.repo_url,
-            contribution_type=o.contribution_type,
-            proposed_feature=o.proposed_feature,
-            implementation_steps=o.implementation_steps or [],
-            difficulty=o.difficulty
+    open_dtos = []
+    for o in (d.open_source_opportunities or []):
+        if not (o.source_url and o.source_excerpt):
+            continue
+        real_name, real_url = extract_real_github_repo(o.repo_url or "", d.raw_content or "")
+        open_dtos.append(
+            OpenSourceOpportunityDTO(
+                id=o.id,
+                repo_name=real_name,
+                repo_url=real_url,
+                contribution_type=o.contribution_type,
+                proposed_feature=o.proposed_feature,
+                implementation_steps=o.implementation_steps or [],
+                difficulty=o.difficulty,
+                source_url=o.source_url or "",
+                source_excerpt=o.source_excerpt or "",
+            )
         )
-        for o in (d.open_source_opportunities or [])
-    ]
 
     return DiscoveryDetailDTO(
         id=d.id,
@@ -284,23 +305,43 @@ async def get_build_opportunities(
     search: Optional[str] = None,
     db: AsyncSession = Depends(get_db)
 ):
-    query = select(BuildOpportunity, Discovery.title.label("discovery_title"), Discovery.url.label("discovery_url"), Discovery.category.label("category"))\
-        .join(Discovery, BuildOpportunity.discovery_id == Discovery.id)
-    
+    filters = [
+        BuildOpportunity.source_url != "",
+        BuildOpportunity.source_excerpt != "",
+    ]
     if feasibility:
-        query = query.where(BuildOpportunity.feasibility == feasibility)
+        filters.append(BuildOpportunity.feasibility == feasibility)
     if difficulty:
-        query = query.where(BuildOpportunity.difficulty == difficulty)
+        filters.append(BuildOpportunity.difficulty == difficulty)
     if search:
         search_filter = f"%{search}%"
-        query = query.where(or_(
+        filters.append(or_(
             BuildOpportunity.project_name.ilike(search_filter),
             BuildOpportunity.description.ilike(search_filter),
             BuildOpportunity.tagline.ilike(search_filter)
         ))
 
-    res = await db.execute(query.order_by(desc(BuildOpportunity.id)))
+    query = (
+        select(
+            BuildOpportunity,
+            Discovery.title.label("discovery_title"),
+            Discovery.url.label("discovery_url"),
+            Discovery.category.label("category"),
+        )
+        .join(Discovery, BuildOpportunity.discovery_id == Discovery.id)
+        .where(*filters)
+        .order_by(desc(BuildOpportunity.id))
+    )
+    res = await db.execute(query)
     rows = res.all()
+
+    total = (
+        await db.execute(
+            select(func.count(BuildOpportunity.id))
+            .join(Discovery, BuildOpportunity.discovery_id == Discovery.id)
+            .where(*filters)
+        )
+    ).scalar_one()
 
     items = []
     for b, disc_title, disc_url, cat in rows:
@@ -317,10 +358,12 @@ async def get_build_opportunities(
             "feasibility": b.feasibility,
             "difficulty": b.difficulty,
             "architecture_overview": b.architecture_overview,
-            "why_valuable": b.why_valuable
+            "why_valuable": b.why_valuable,
+            "source_url": b.source_url or "",
+            "source_excerpt": b.source_excerpt or "",
         })
 
-    return {"items": items, "total": len(items)}
+    return {"items": items, "total": total}
 
 @router.get("/opensource")
 async def get_opensource_opportunities(
@@ -329,40 +372,64 @@ async def get_opensource_opportunities(
     search: Optional[str] = None,
     db: AsyncSession = Depends(get_db)
 ):
-    query = select(OpenSourceOpportunity, Discovery.title.label("discovery_title"), Discovery.url.label("discovery_url"), Discovery.category.label("category"))\
-        .join(Discovery, OpenSourceOpportunity.discovery_id == Discovery.id)
-
+    filters = [
+        OpenSourceOpportunity.source_url != "",
+        OpenSourceOpportunity.source_excerpt != "",
+    ]
     if difficulty:
-        query = query.where(OpenSourceOpportunity.difficulty == difficulty)
+        filters.append(OpenSourceOpportunity.difficulty == difficulty)
     if contribution_type:
-        query = query.where(OpenSourceOpportunity.contribution_type == contribution_type)
+        filters.append(OpenSourceOpportunity.contribution_type == contribution_type)
     if search:
         search_filter = f"%{search}%"
-        query = query.where(or_(
+        filters.append(or_(
             OpenSourceOpportunity.proposed_feature.ilike(search_filter),
             OpenSourceOpportunity.repo_name.ilike(search_filter)
         ))
 
-    res = await db.execute(query.order_by(desc(OpenSourceOpportunity.id)))
+    query = (
+        select(
+            OpenSourceOpportunity,
+            Discovery.title.label("discovery_title"),
+            Discovery.url.label("discovery_url"),
+            Discovery.category.label("category"),
+            Discovery.raw_content.label("raw_content"),
+        )
+        .join(Discovery, OpenSourceOpportunity.discovery_id == Discovery.id)
+        .where(*filters)
+        .order_by(desc(OpenSourceOpportunity.id))
+    )
+    res = await db.execute(query)
     rows = res.all()
 
+    total = (
+        await db.execute(
+            select(func.count(OpenSourceOpportunity.id))
+            .join(Discovery, OpenSourceOpportunity.discovery_id == Discovery.id)
+            .where(*filters)
+        )
+    ).scalar_one()
+
     items = []
-    for o, disc_title, disc_url, cat in rows:
+    for o, disc_title, disc_url, cat, raw_content in rows:
+        real_name, real_url = extract_real_github_repo(o.repo_url or "", raw_content or "")
         items.append({
             "id": o.id,
             "discovery_id": o.discovery_id,
             "discovery_title": disc_title,
             "discovery_url": disc_url,
             "category": cat,
-            "repo_name": o.repo_name,
-            "repo_url": o.repo_url,
+            "repo_name": real_name,
+            "repo_url": real_url,
             "contribution_type": o.contribution_type,
             "proposed_feature": o.proposed_feature,
             "implementation_steps": o.implementation_steps or [],
-            "difficulty": o.difficulty
+            "difficulty": o.difficulty,
+            "source_url": o.source_url or "",
+            "source_excerpt": o.source_excerpt or "",
         })
 
-    return {"items": items, "total": len(items)}
+    return {"items": items, "total": total}
 
 @router.get("/problems")
 async def get_problem_explorer(db: AsyncSession = Depends(get_db)):
@@ -394,16 +461,47 @@ async def get_problem_explorer(db: AsyncSession = Depends(get_db)):
     return {"clusters": problem_clusters}
 
 @router.get("/stats", response_model=DashboardStatsDTO)
-async def get_stats(db: AsyncSession = Depends(get_db)):
+async def get_stats(
+    tz: Optional[str] = None,
+    tz_offset: Optional[int] = None,
+    db: AsyncSession = Depends(get_db),
+):
+    # Counts strictly computed via SQL COUNT queries using unified section definitions
     total_disc = (await db.execute(select(func.count(Discovery.id)))).scalar_one()
-    analyzed_count = (await db.execute(select(func.count(Discovery.id)).where(Discovery.status == "analyzed"))).scalar_one()
-    build_count = (await db.execute(select(func.count(BuildOpportunity.id)))).scalar_one()
-    open_count = (await db.execute(select(func.count(OpenSourceOpportunity.id)))).scalar_one()
-    saved_count = (await db.execute(select(func.count(Discovery.id)).where(Discovery.is_saved == True))).scalar_one()
+    analyzed_count = (
+        await db.execute(select(func.count(Discovery.id)).where(Discovery.status == "analyzed"))
+    ).scalar_one()
+    build_count = (
+        await db.execute(
+            select(func.count(BuildOpportunity.id)).where(
+                BuildOpportunity.source_url != "",
+                BuildOpportunity.source_excerpt != "",
+            )
+        )
+    ).scalar_one()
+    open_count = (
+        await db.execute(
+            select(func.count(OpenSourceOpportunity.id)).where(
+                OpenSourceOpportunity.source_url != "",
+                OpenSourceOpportunity.source_excerpt != "",
+            )
+        )
+    ).scalar_one()
+    saved_count = (
+        await db.execute(select(func.count(Discovery.id)).where(Discovery.is_saved == True))
+    ).scalar_one()
 
-    # Discoveries today
-    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    today_count = (await db.execute(select(func.count(Discovery.id)).where(Discovery.collected_at >= today_start))).scalar_one()
+    # Discoveries today & sources checked today using row created_at in user's timezone
+    today_start = get_utc_day_start_for_user(tz_name=tz, tz_offset_minutes=tz_offset)
+    created_expr = func.coalesce(Discovery.created_at, Discovery.collected_at)
+    today_count = (
+        await db.execute(select(func.count(Discovery.id)).where(created_expr >= today_start))
+    ).scalar_one()
+    sources_checked_today = (
+        await db.execute(
+            select(func.count(func.distinct(Discovery.source))).where(created_expr >= today_start)
+        )
+    ).scalar_one()
 
     # Source breakdown
     src_res = await db.execute(select(Discovery.source, func.count(Discovery.id)).group_by(Discovery.source))
@@ -420,6 +518,7 @@ async def get_stats(db: AsyncSession = Depends(get_db)):
     return DashboardStatsDTO(
         total_discoveries=total_disc,
         discoveries_today=today_count,
+        sources_checked_today=sources_checked_today,
         analyzed_count=analyzed_count,
         build_ideas_count=build_count,
         opensource_ideas_count=open_count,

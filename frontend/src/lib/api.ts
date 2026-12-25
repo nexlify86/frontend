@@ -10,7 +10,18 @@ import {
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api';
 
 export async function fetchStats(): Promise<DashboardStats> {
-  const res = await fetch(`${API_BASE}/stats`, { cache: 'no-store' });
+  const params = new URLSearchParams();
+  if (typeof window !== 'undefined') {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz) params.set('tz', tz);
+      params.set('tz_offset', String(new Date().getTimezoneOffset()));
+    } catch {
+      // Fallback to server UTC if Intl unavailable
+    }
+  }
+  const qs = params.toString();
+  const res = await fetch(`${API_BASE}/stats${qs ? `?${qs}` : ''}`, { cache: 'no-store' });
   if (!res.ok) throw new Error('Failed to fetch dashboard stats');
   return res.json();
 }

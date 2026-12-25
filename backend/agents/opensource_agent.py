@@ -1,6 +1,7 @@
-from typing import List, Dict, Any
+from typing import List
 from backend.models.dto import OpenSourceOpportunityDTO
 from backend.llm.provider import llm_provider
+from backend.services.quality import extract_real_github_repo
 
 class OpenSourceAgent:
     """Agent 5: Open Source Opportunity Agent. Formulates concrete, actionable open-source contribution proposals, PR ideas, feature extensions, and fixes."""
@@ -22,10 +23,10 @@ Developers want to know:
         url: str,
         tech_stack: List[str],
         missing_features: List[str],
-        improvement_opportunities: List[str]
+        improvement_opportunities: List[str],
+        content: str = ""
     ) -> List[OpenSourceOpportunityDTO]:
-        target_repo = url if "github.com" in url else "https://github.com/topics/artificial-intelligence"
-        repo_name = url.split("github.com/")[-1] if "github.com" in url else title
+        real_repo_name, real_repo_url = extract_real_github_repo(url, content)
 
         prompt = f"""Identify 2 concrete open-source contribution opportunities for:
 Innovation: {title}
@@ -33,13 +34,15 @@ Source Link: {url}
 Tech Stack: {', '.join(tech_stack)}
 Identified Missing Features: {'; '.join(missing_features[:3])}
 Improvement Opportunities: {'; '.join(improvement_opportunities[:3])}
+Source Snippet:
+{content[:1500]}
 
 Respond with JSON strictly matching:
 {{
   "open_source_opportunities": [
     {{
-      "repo_name": "{repo_name}",
-      "repo_url": "{target_repo}",
+      "repo_name": "{real_repo_name}",
+      "repo_url": "{real_repo_url}",
       "contribution_type": "Feature Addition / Performance Optimization / Tooling",
       "proposed_feature": "Clear description of the proposed PR / feature to add",
       "implementation_steps": [
@@ -47,7 +50,8 @@ Respond with JSON strictly matching:
         "Step 2: Testing and validation benchmark",
         "Step 3: Documentation and PR submission"
       ],
-      "difficulty": "Good First Issue / Intermediate / Advanced"
+      "difficulty": "Good First Issue / Intermediate / Advanced",
+      "source_excerpt": "Exact verbatim quote copied from the Source Snippet above."
     }}
   ]
 }}
@@ -56,18 +60,19 @@ Respond with JSON strictly matching:
         raw_ops = data.get("open_source_opportunities", [])
         ops: List[OpenSourceOpportunityDTO] = []
         for item in raw_ops:
+            item_repo_name, item_repo_url = extract_real_github_repo(
+                item.get("repo_url", "") or real_repo_url, content
+            )
             ops.append(OpenSourceOpportunityDTO(
-                repo_name=item.get("repo_name", repo_name),
-                repo_url=item.get("repo_url", target_repo),
+                repo_name=item_repo_name,
+                repo_url=item_repo_url,
                 contribution_type=item.get("contribution_type", "Feature Addition"),
-                proposed_feature=item.get("proposed_feature", "Add benchmark evaluation harness and standard CLI"),
-                implementation_steps=item.get("implementation_steps", [
-                    "Fork target repository and set up environment",
-                    "Implement proposed adapter module",
-                    "Add automated unit tests and submit PR"
-                ]),
-                difficulty=item.get("difficulty", "Intermediate")
+                proposed_feature=item.get("proposed_feature", ""),
+                implementation_steps=item.get("implementation_steps", []),
+                difficulty=item.get("difficulty", "Intermediate"),
+                source_url=url,
+                source_excerpt=item.get("source_excerpt", ""),
             ))
 
-        return ops
+        return [o for o in ops if o.proposed_feature]
 

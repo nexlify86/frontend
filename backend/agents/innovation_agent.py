@@ -30,6 +30,7 @@ Each idea must have:
     async def generate_ideas(
         self,
         title: str,
+        url: str,
         explanation: str,
         problem_solved: str,
         limitations: List[str],
@@ -58,7 +59,8 @@ Respond with JSON strictly matching:
       "feasibility": "High",
       "difficulty": "Intermediate",
       "architecture_overview": "Client -> API Gateway -> Custom Kernel Worker -> State Store",
-      "why_valuable": "Exact reason this solves a real bottleneck that users will pay for or star on GitHub."
+      "why_valuable": "Exact reason this solves a real bottleneck that users will pay for or star on GitHub.",
+      "source_excerpt": "Exact verbatim quote copied from the Snippet above that supports this idea."
     }}
   ]
 }}
@@ -68,15 +70,17 @@ Respond with JSON strictly matching:
         ideas: List[BuildOpportunityDTO] = []
         for item in raw_ideas:
             ideas.append(BuildOpportunityDTO(
-                project_name=item.get("project_name", "AI System Prototype"),
-                tagline=item.get("tagline", "High-performance extension of the underlying innovation"),
-                description=item.get("description", "A modular engineering implementation extending the core architecture."),
-                technical_stack=item.get("technical_stack", ["Python", "FastAPI", "React", "PyTorch"]),
+                project_name=item.get("project_name", ""),
+                tagline=item.get("tagline", ""),
+                description=item.get("description", ""),
+                technical_stack=item.get("technical_stack", []),
                 feasibility=item.get("feasibility", "High"),
                 difficulty=item.get("difficulty", "Intermediate"),
-                architecture_overview=item.get("architecture_overview", "Ingestion -> Analysis Engine -> Storage -> UI"),
-                why_valuable=item.get("why_valuable", "Solves key developer friction points and reduces execution latency.")
+                architecture_overview=item.get("architecture_overview", ""),
+                why_valuable=item.get("why_valuable", ""),
+                source_url=url,
+                source_excerpt=item.get("source_excerpt", ""),
             ))
 
-        return ideas
+        return [i for i in ideas if i.project_name and i.description]
 

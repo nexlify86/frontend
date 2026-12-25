@@ -12,13 +12,21 @@ from backend.models.schema import (
     OpenSourceOpportunity,
     ScanJob
 )
-from backend.models.dto import RawDiscovery
+from backend.models.dto import RawDiscovery, BuildOpportunityDTO, OpenSourceOpportunityDTO
 from backend.collectors.manager import CollectorManager
 from backend.agents.discovery_agent import DiscoveryAgent
 from backend.agents.understanding_agent import UnderstandingAgent
 from backend.agents.critical_analysis_agent import CriticalAnalysisAgent
 from backend.agents.innovation_agent import InnovationAgent
 from backend.agents.opensource_agent import OpenSourceAgent
+from backend.services.quality import (
+    deduplicate_by_source_and_title,
+    extract_real_github_repo,
+    merge_list_unique,
+    normalize_title,
+    normalize_url,
+    verify_source_excerpt,
+)
 
 class ResearchPipeline:
     def __init__(self):
@@ -62,6 +70,7 @@ class ResearchPipeline:
                             author=raw.author,
                             publication_date=raw.publication_date,
                             collected_at=datetime.utcnow(),
+                            created_at=datetime.utcnow(),
                             category=raw.category,
                             raw_content=raw.raw_content,
                             metrics=raw.metrics,
@@ -178,6 +187,7 @@ class ResearchPipeline:
         # Agent 4: Innovation Agent (Build Opportunities)
         build_ideas = await self.innovation_agent.generate_ideas(
             title=disc.title,
+            url=disc.url,
             explanation=understanding.simple_explanation,
             problem_solved=understanding.problem_solved,
             limitations=critical_eval.limitations,
@@ -189,7 +199,47 @@ class ResearchPipeline:
         for old_b in (await db.execute(stmt_b)).scalars():
             await db.delete(old_b)
 
-        for idea in build_ideas:
+        # Verify verbatim source excerpt and deduplicate by (source_url, normalized title)
+        verified_build_ideas = [
+            idea
+            for idea in build_ideas
+            if verify_source_excerpt(idea.source_excerpt, disc.raw_content, item_label=idea.project_name)
+        ]
+
+        def _merge_build(a: BuildOpportunityDTO, b: BuildOpportunityDTO) -> BuildOpportunityDTO:
+            a.technical_stack = merge_list_unique(a.technical_stack, b.technical_stack)
+            if not a.tagline and b.tagline:
+                a.tagline = b.tagline
+            if not a.architecture_overview and b.architecture_overview:
+                a.architecture_overview = b.architecture_overview
+            if not a.why_valuable and b.why_valuable:
+                a.why_valuable = b.why_valuable
+            return a
+
+        deduped_build_ideas, _ = deduplicate_by_source_and_title(
+            verified_build_ideas,
+            get_source_url=lambda i: i.source_url or disc.url,
+            get_title=lambda i: i.project_name,
+            merge_fn=_merge_build,
+        )
+
+        # Check existing rows across other discoveries for (source_url, normalized_title)
+        existing_build_rows = (await db.execute(select(BuildOpportunity))).scalars().all()
+        existing_build_map = {
+            (normalize_url(row.source_url), normalize_title(row.project_name)): row
+            for row in existing_build_rows
+            if row.discovery_id != disc.id
+        }
+
+        for idea in deduped_build_ideas:
+            src_url = idea.source_url or disc.url
+            key = (normalize_url(src_url), normalize_title(idea.project_name))
+            if key in existing_build_map:
+                existing_row = existing_build_map[key]
+                existing_row.technical_stack = merge_list_unique(
+                    existing_row.technical_stack or [], idea.technical_stack
+                )
+                continue
             db_idea = BuildOpportunity(
                 discovery_id=disc.id,
                 project_name=idea.project_name,
@@ -199,7 +249,10 @@ class ResearchPipeline:
                 feasibility=idea.feasibility,
                 difficulty=idea.difficulty,
                 architecture_overview=idea.architecture_overview,
-                why_valuable=idea.why_valuable
+                why_valuable=idea.why_valuable,
+                source_url=src_url,
+                source_excerpt=idea.source_excerpt.strip(),
+                created_at=datetime.utcnow(),
             )
             db.add(db_idea)
 
@@ -210,21 +263,63 @@ class ResearchPipeline:
             url=disc.url,
             tech_stack=understanding.technology_stack,
             missing_features=critical_eval.missing_features,
-            improvement_opportunities=critical_eval.improvement_opportunities
+            improvement_opportunities=critical_eval.improvement_opportunities,
+            content=disc.raw_content,
         )
         stmt_o = select(OpenSourceOpportunity).where(OpenSourceOpportunity.discovery_id == disc.id)
         for old_o in (await db.execute(stmt_o)).scalars():
             await db.delete(old_o)
 
-        for os_op in os_ideas:
+        verified_os_ideas = [
+            op
+            for op in os_ideas
+            if verify_source_excerpt(op.source_excerpt, disc.raw_content, item_label=op.proposed_feature)
+        ]
+
+        def _merge_os(a: OpenSourceOpportunityDTO, b: OpenSourceOpportunityDTO) -> OpenSourceOpportunityDTO:
+            a.implementation_steps = merge_list_unique(a.implementation_steps, b.implementation_steps)
+            if not a.repo_name and b.repo_name:
+                a.repo_name = b.repo_name
+                a.repo_url = b.repo_url
+            return a
+
+        deduped_os_ideas, _ = deduplicate_by_source_and_title(
+            verified_os_ideas,
+            get_source_url=lambda o: o.source_url or disc.url,
+            get_title=lambda o: o.proposed_feature,
+            merge_fn=_merge_os,
+        )
+
+        existing_os_rows = (await db.execute(select(OpenSourceOpportunity))).scalars().all()
+        existing_os_map = {
+            (normalize_url(row.source_url), normalize_title(row.proposed_feature)): row
+            for row in existing_os_rows
+            if row.discovery_id != disc.id
+        }
+
+        for os_op in deduped_os_ideas:
+            src_url = os_op.source_url or disc.url
+            key = (normalize_url(src_url), normalize_title(os_op.proposed_feature))
+            if key in existing_os_map:
+                existing_row = existing_os_map[key]
+                existing_row.implementation_steps = merge_list_unique(
+                    existing_row.implementation_steps or [], os_op.implementation_steps
+                )
+                continue
+            real_repo_name, real_repo_url = extract_real_github_repo(
+                os_op.repo_url or disc.url, disc.raw_content
+            )
             db_os = OpenSourceOpportunity(
                 discovery_id=disc.id,
-                repo_name=os_op.repo_name,
-                repo_url=os_op.repo_url,
+                repo_name=real_repo_name,
+                repo_url=real_repo_url,
                 contribution_type=os_op.contribution_type,
                 proposed_feature=os_op.proposed_feature,
                 implementation_steps=os_op.implementation_steps,
-                difficulty=os_op.difficulty
+                difficulty=os_op.difficulty,
+                source_url=src_url,
+                source_excerpt=os_op.source_excerpt.strip(),
+                created_at=datetime.utcnow(),
             )
             db.add(db_os)
 

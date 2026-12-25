@@ -332,7 +332,9 @@ export const DiscoveryDetailModal: React.FC<DiscoveryDetailModalProps> = ({
                       {detail.open_source_opportunities.map((repo, idx) => (
                         <div key={idx} className="p-4 rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                           <div className="space-y-1">
-                            <span className="font-semibold text-zinc-950 dark:text-zinc-50 block text-sm">{repo.repo_name}</span>
+                            {repo.repo_name && (
+                              <span className="font-semibold text-zinc-950 dark:text-zinc-50 block text-sm">{repo.repo_name}</span>
+                            )}
                             <span className="text-sm text-zinc-700 dark:text-zinc-300 block">Gap: {repo.proposed_feature}</span>
                           </div>
                           {repo.repo_url && (

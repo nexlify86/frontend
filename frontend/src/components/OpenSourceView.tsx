@@ -180,9 +180,11 @@ export const OpenSourceView: React.FC<OpenSourceViewProps> = ({
                   </button>
                 </h2>
 
-                <p className="text-xs text-zinc-700 dark:text-zinc-300 font-mono truncate">
-                  Repo: {item.repo_name}
-                </p>
+                {item.repo_name && (
+                  <p className="text-xs text-zinc-700 dark:text-zinc-300 font-mono truncate">
+                    Repo: {item.repo_name}
+                  </p>
+                )}
 
                 {item.implementation_steps && item.implementation_steps.length > 0 && (
                   <div className="text-xs text-zinc-700 dark:text-zinc-300 space-y-1">

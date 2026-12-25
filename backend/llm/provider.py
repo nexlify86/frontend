@@ -177,70 +177,12 @@ class LLMProvider:
             }
 
         elif "Agent 4 - Innovation Agent" in system_prompt:
-            return {
-                "build_opportunities": [
-                    {
-                        "project_name": "ContextPulse - Autonomous Inference Engine",
-                        "tagline": "Real-time adaptive memory and streaming pipeline powered by the underlying innovation.",
-                        "description": "An open-source distributed serving runtime that leverages this technology to deliver sub-50ms latency with continuous state caching for agentic workflows.",
-                        "technical_stack": ["Rust", "PyTorch C++ LibTorch", "vLLM", "gRPC", "Next.js"],
-                        "feasibility": "High",
-                        "difficulty": "Intermediate",
-                        "architecture_overview": "Client -> gRPC Gateway -> Triton/C++ Inference Worker -> Flash Attention Cache -> Vector Memory Store",
-                        "why_valuable": "Solves the exact bottleneck where standard agent pipelines stall waiting for multi-turn model context rounds."
-                    },
-                    {
-                        "project_name": "SynapseBench - Automated Stress & Eval Harness",
-                        "tagline": "End-to-end regression, latency, and adversarial vulnerability evaluator.",
-                        "description": "A developer-first automated test bench specifically measuring model throughput degradation, drift, and failure boundaries under adversarial stress tests.",
-                        "technical_stack": ["Python", "FastAPI", "Docker", "Prometheus", "Tailwind CSS"],
-                        "feasibility": "High",
-                        "difficulty": "Beginner-friendly",
-                        "architecture_overview": "Test Runner -> Synthetic Scenario Generator -> Metrics Collector -> Markdown/HTML Report Exporter",
-                        "why_valuable": "Allows any developer adopting this innovation to benchmark performance gains versus legacy baseline models."
-                    },
-                    {
-                        "project_name": "OmniBridge - Multi-Modal Agent Orchestrator",
-                        "tagline": "Hybrid autonomous orchestration blending this innovation with edge local inference.",
-                        "description": "A framework that couples this technique with localized small models to create low-cost, air-gapped personal intelligence workflows.",
-                        "technical_stack": ["Python", "LangChain/LangGraph", "Ollama", "React", "SQLite"],
-                        "feasibility": "Medium",
-                        "difficulty": "Advanced",
-                        "architecture_overview": "Local Event Watcher -> Orchestrator Agent -> Tool Registry -> Local Model Sandbox",
-                        "why_valuable": "Empowers developers who cannot send proprietary data to cloud APIs to reap the benefits of this innovation locally."
-                    }
-                ]
-            }
+            # Never fabricate generic placeholder ideas when no LLM key is configured
+            return {"build_opportunities": []}
 
         elif "Agent 5 - Open Source Opportunity" in system_prompt:
-            return {
-                "open_source_opportunities": [
-                    {
-                        "repo_name": "Official or Core Ecosystem Project",
-                        "repo_url": "https://github.com/topics/artificial-intelligence",
-                        "contribution_type": "Performance Optimization",
-                        "proposed_feature": "Add FP8 and 4-bit Quantization Kernels with AWQ/GGUF export support",
-                        "implementation_steps": [
-                            "Implement torch._scaled_mm integration for FP8 tensor cores",
-                            "Add test matrix verifying perplexity loss is within < 0.8%",
-                            "Provide CLI flag --export-format gguf with automated documentation"
-                        ],
-                        "difficulty": "Intermediate"
-                    },
-                    {
-                        "repo_name": "Community Tooling & Integrations",
-                        "repo_url": "https://github.com/trending",
-                        "contribution_type": "Developer Experience & CLI",
-                        "proposed_feature": "Develop an interactive terminal CLI and real-time TUI dashboard for monitoring runs",
-                        "implementation_steps": [
-                            "Build Rich/Textual TUI displaying live tokens/sec, VRAM utilization, and worker queue",
-                            "Package as standalone pip utility `innovation-cli`",
-                            "Add example notebooks and quickstart recipes in /examples"
-                        ],
-                        "difficulty": "Good First Issue"
-                    }
-                ]
-            }
+            # Never fabricate generic placeholder repos/ideas when no LLM key is configured
+            return {"open_source_opportunities": []}
 
         return {}
 

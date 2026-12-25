@@ -44,6 +44,8 @@ export interface BuildOpportunityDTO {
   difficulty: 'Beginner-friendly' | 'Intermediate' | 'Advanced';
   architecture_overview: string;
   why_valuable: string;
+  source_url?: string;
+  source_excerpt?: string;
 }
 
 export interface OpenSourceOpportunityDTO {
@@ -54,6 +56,8 @@ export interface OpenSourceOpportunityDTO {
   proposed_feature: string;
   implementation_steps: string[];
   difficulty: 'Good First Issue' | 'Intermediate' | 'Advanced';
+  source_url?: string;
+  source_excerpt?: string;
 }
 
 export interface DiscoveryDetail {
@@ -81,6 +85,7 @@ export interface DiscoveryDetail {
 export interface DashboardStats {
   total_discoveries: number;
   discoveries_today: number;
+  sources_checked_today: number;
   analyzed_count: number;
   build_ideas_count: number;
   opensource_ideas_count: number;

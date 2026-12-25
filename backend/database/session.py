@@ -1,3 +1,4 @@
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import declarative_base
 from backend.config import settings
@@ -29,3 +30,24 @@ async def init_db():
     import backend.models.schema  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if "sqlite" in settings.DATABASE_URL:
+            await _migrate_sqlite_columns(conn)
+
+async def _migrate_sqlite_columns(conn):
+    """Add new columns to existing SQLite tables without dropping data."""
+    migrations = [
+        ("discoveries", "created_at", "DATETIME"),
+        ("build_opportunities", "source_url", "VARCHAR(1000) DEFAULT ''"),
+        ("build_opportunities", "source_excerpt", "TEXT DEFAULT ''"),
+        ("build_opportunities", "created_at", "DATETIME"),
+        ("opensource_opportunities", "source_url", "VARCHAR(1000) DEFAULT ''"),
+        ("opensource_opportunities", "source_excerpt", "TEXT DEFAULT ''"),
+        ("opensource_opportunities", "created_at", "DATETIME"),
+    ]
+    for table, col, col_type in migrations:
+        res = await conn.execute(text(f"PRAGMA table_info({table})"))
+        existing_cols = {row[1] for row in res.fetchall()}
+        if col not in existing_cols:
+            await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}"))
+            if table == "discoveries" and col == "created_at":
+                await conn.execute(text("UPDATE discoveries SET created_at = collected_at WHERE created_at IS NULL"))
