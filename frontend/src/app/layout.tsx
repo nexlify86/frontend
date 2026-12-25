@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { APP_CONFIG } from "../lib/config";
 
 export const metadata: Metadata = {
-  title: "AI Knowledge Agent — Problem-First Research Intelligence",
+  title: `${APP_CONFIG.name} — Problem-First Research Intelligence`,
   description: "Autonomous AI innovation research focused on real-world problems, critical limitations, and actionable opportunities.",
 };
 

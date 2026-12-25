@@ -26,7 +26,6 @@ export const Header: React.FC<HeaderProps> = ({
   const confirmedProblems = stats?.analyzed_count ?? 0;
   const newToday = stats?.discoveries_today ?? 0;
 
-  // Compute sources checked today from stored stats
   const isLastScanToday = stats?.last_scan
     ? new Date(stats.last_scan).toDateString() === new Date().toDateString()
     : false;
@@ -36,13 +35,16 @@ export const Header: React.FC<HeaderProps> = ({
   const sourcesCheckedToday = (newToday > 0 || isLastScanToday) ? activeSourceCount : 0;
 
   return (
-    <header className="border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 px-4 sm:px-6 py-4 space-y-4">
+    <section
+      aria-label="Search and summary"
+      className="border-b border-[var(--border)] bg-[var(--background)] px-4 sm:px-6 py-4 space-y-4"
+    >
       {/* Full-width search input */}
-      <div className="relative w-full">
+      <div role="search" className="relative w-full">
         <label htmlFor="search-input" className="sr-only">
           Search problems, repos, papers
         </label>
-        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-600 dark:text-zinc-400">
+        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[var(--muted)]">
           <Search className="w-4 h-4" aria-hidden="true" />
         </div>
         <input
@@ -51,7 +53,7 @@ export const Header: React.FC<HeaderProps> = ({
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search problems, repos, papers."
-          className="w-full pl-9 pr-4 py-2 text-base rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-950 dark:text-zinc-50 placeholder-zinc-600 dark:placeholder-zinc-400 transition-colors"
+          className="w-full pl-9 pr-4 py-2 text-base rounded-md border border-zinc-300 dark:border-zinc-700 bg-[var(--background)] text-[var(--foreground)] placeholder-[var(--muted)] transition-colors"
         />
       </div>
 
@@ -60,18 +62,18 @@ export const Header: React.FC<HeaderProps> = ({
         <p
           role="status"
           aria-live="polite"
-          className="text-sm text-zinc-700 dark:text-zinc-300 flex items-center flex-wrap gap-x-2 gap-y-1"
+          className="text-sm text-[var(--muted)] flex items-center flex-wrap gap-x-2 gap-y-1"
         >
           <span>
-            <strong className="font-semibold text-zinc-950 dark:text-zinc-50">{confirmedProblems}</strong> confirmed problems
+            <strong className="font-semibold text-[var(--foreground)]">{confirmedProblems}</strong> confirmed problems
           </span>
-          <span aria-hidden="true" className="text-zinc-500 dark:text-zinc-400">•</span>
+          <span aria-hidden="true" className="text-[var(--muted)]">•</span>
           <span>
-            <strong className="font-semibold text-zinc-950 dark:text-zinc-50">{newToday}</strong> new today
+            <strong className="font-semibold text-[var(--foreground)]">{newToday}</strong> new today
           </span>
-          <span aria-hidden="true" className="text-zinc-500 dark:text-zinc-400">•</span>
+          <span aria-hidden="true" className="text-[var(--muted)]">•</span>
           <span>
-            <strong className="font-semibold text-zinc-950 dark:text-zinc-50">{sourcesCheckedToday}</strong> sources checked today
+            <strong className="font-semibold text-[var(--foreground)]">{sourcesCheckedToday}</strong> sources checked today
           </span>
         </p>
 
@@ -79,7 +81,7 @@ export const Header: React.FC<HeaderProps> = ({
           <button
             type="button"
             onClick={onOpenCustomModal}
-            className="px-3 py-2 text-xs font-medium rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+            className="px-3 py-2 text-xs font-medium rounded-md border border-zinc-300 dark:border-zinc-700 bg-[var(--background)] text-[var(--foreground)] hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
           >
             Add Target URL
           </button>
@@ -88,12 +90,12 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenScanModal}
             disabled={isScanning || remainingRunsToday <= 0}
-            className="px-3 py-2 text-xs font-semibold rounded-md bg-blue-700 dark:bg-blue-600 text-white hover:bg-blue-800 dark:hover:bg-blue-500 disabled:bg-zinc-200 disabled:text-zinc-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400 disabled:cursor-not-allowed transition-colors"
+            className="px-3 py-2 text-xs font-semibold rounded-md bg-[var(--accent)] text-[var(--accent-foreground)] hover:bg-blue-800 dark:hover:bg-blue-500 disabled:bg-zinc-200 disabled:text-zinc-600 dark:disabled:bg-zinc-800 dark:disabled:text-zinc-400 disabled:cursor-not-allowed transition-colors"
           >
             {isScanning ? 'Running...' : `Run Pipeline (${remainingRunsToday} left today)`}
           </button>
         </div>
       </div>
-    </header>
+    </section>
   );
 };

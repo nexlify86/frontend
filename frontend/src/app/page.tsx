@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { Navigation } from '../components/Navigation';
 import { Header } from '../components/Header';
 import { DiscoveryCard } from '../components/DiscoveryCard';
@@ -10,6 +11,7 @@ import { OpenSourceView } from '../components/OpenSourceView';
 import { ProblemExplorerView } from '../components/ProblemExplorerView';
 import { CustomTargetModal } from '../components/CustomTargetModal';
 import { ScanModal } from '../components/ScanModal';
+import { APP_CONFIG } from '../lib/config';
 import {
   DiscoverySummary,
   DashboardStats
@@ -77,6 +79,20 @@ function getServerRunsSnapshot(): number {
   return 10;
 }
 
+function subscribeDesktop(callback: () => void) {
+  const mq = window.matchMedia('(min-width: 768px)');
+  mq.addEventListener('change', callback);
+  return () => mq.removeEventListener('change', callback);
+}
+
+function getDesktopSnapshot(): boolean {
+  return window.matchMedia('(min-width: 768px)').matches;
+}
+
+function getServerDesktopSnapshot(): boolean {
+  return true;
+}
+
 export default function Home() {
   const [activeSection, setActiveSection] = useState('problems');
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -84,6 +100,14 @@ export default function Home() {
   const [totalDiscoveries, setTotalDiscoveries] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Navigation state: Desktop open by default; Mobile hidden by default
+  const isDesktop = useSyncExternalStore(subscribeDesktop, getDesktopSnapshot, getServerDesktopSnapshot);
+  const [isDesktopNavOpen, setIsDesktopNavOpen] = useState(true);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  const isNavOpen = isDesktop ? isDesktopNavOpen : isMobileNavOpen;
 
   // Pipeline run state
   const [isScanning, setIsScanning] = useState(false);
@@ -100,6 +124,14 @@ export default function Home() {
   const [selectedDiscoveryId, setSelectedDiscoveryId] = useState<number | null>(null);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
+
+  const handleToggleNav = () => {
+    if (isDesktop) {
+      setIsDesktopNavOpen((prev) => !prev);
+    } else {
+      setIsMobileNavOpen((prev) => !prev);
+    }
+  };
 
   const loadStats = useCallback(async () => {
     try {
@@ -238,211 +270,261 @@ export default function Home() {
   const sectionMeta = SECTION_TITLES[activeSection];
 
   return (
-    <div className="min-h-screen bg-white dark:bg-zinc-950 text-zinc-950 dark:text-zinc-50 flex flex-col md:flex-row font-sans">
-      {/* Single Navigation */}
-      <Navigation
-        activeSection={activeSection}
-        onSelectSection={(section) => {
-          if (['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(section)) {
-            setLoading(true);
-          }
-          setActiveSection(section);
-          setPage(1);
-        }}
-        stats={stats}
-      />
+    <div className="min-h-screen bg-[var(--background)] text-[var(--foreground)] flex flex-col font-sans">
+      {/* Top-left App Header with 44px Menu Button + App Name linking to home */}
+      <header className="sticky top-0 z-[60] h-14 border-b border-[var(--border)] bg-[var(--background)] px-2 sm:px-4 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button
+            ref={menuButtonRef}
+            type="button"
+            onClick={handleToggleNav}
+            aria-label={isNavOpen ? 'Close navigation' : 'Open navigation'}
+            aria-expanded={isNavOpen}
+            aria-controls="primary-navigation"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-md text-[var(--foreground)] hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Header with full-width search and one line of real stats */}
-        <Header
-          searchQuery={search}
-          onSearchChange={(q) => {
-            setLoading(true);
-            setSearch(q);
+          <Link
+            href={APP_CONFIG.homeHref}
+            onClick={() => {
+              setActiveSection('problems');
+              setPage(1);
+              setIsMobileNavOpen(false);
+            }}
+            className="text-base font-bold text-[var(--foreground)] hover:text-[var(--accent)] px-2 py-1 rounded-md transition-colors"
+          >
+            {APP_CONFIG.name}
+          </Link>
+        </div>
+      </header>
+
+      {/* Shell Body: Sidebar + Main Column */}
+      <div className="flex-1 flex flex-col md:flex-row min-w-0">
+        <Navigation
+          id="primary-navigation"
+          activeSection={activeSection}
+          onSelectSection={(section) => {
+            if (['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(section)) {
+              setLoading(true);
+            }
+            setActiveSection(section);
             setPage(1);
           }}
           stats={stats}
-          onOpenScanModal={() => setIsScanModalOpen(true)}
-          onOpenCustomModal={() => setIsCustomModalOpen(true)}
-          isScanning={isScanning}
-          remainingRunsToday={remainingRunsToday}
+          isDesktop={isDesktop}
+          isDesktopOpen={isDesktopNavOpen}
+          isMobileOpen={isMobileNavOpen}
+          onCloseMobile={() => setIsMobileNavOpen(false)}
+          menuButtonRef={menuButtonRef}
         />
 
-        {/* Pipeline Run Status Feedback Line */}
-        {isScanning && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="bg-blue-50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-800 px-4 sm:px-6 py-2 text-xs text-blue-950 dark:text-blue-100 flex flex-wrap items-center justify-between gap-2"
-          >
-            <span>
-              Pipeline running across sources (started at <strong>{scanStartTime}</strong>).
-            </span>
-            <span className="text-zinc-700 dark:text-zinc-300">
-              {remainingRunsToday} runs remaining today
-            </span>
-          </div>
-        )}
+        {/* Main Content Area */}
+        <div className="flex-1 flex flex-col min-w-0">
+          <Header
+            searchQuery={search}
+            onSearchChange={(q) => {
+              setLoading(true);
+              setSearch(q);
+              setPage(1);
+            }}
+            stats={stats}
+            onOpenScanModal={() => setIsScanModalOpen(true)}
+            onOpenCustomModal={() => setIsCustomModalOpen(true)}
+            isScanning={isScanning}
+            remainingRunsToday={remainingRunsToday}
+          />
 
-        {/* Main Body */}
-        <main id="main-content" className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
-          {activeSection === 'problems' && (
-            <ProblemExplorerView
-              onSelectDiscovery={(id) => setSelectedDiscoveryId(id)}
-              onStatsUpdated={loadStats}
-              searchFilter={search}
-            />
-          )}
-
-          {activeSection === 'build-ideas' && (
-            <BuildOpportunitiesView
-              onSelectDiscovery={(id) => setSelectedDiscoveryId(id)}
-              searchFilter={search}
-            />
-          )}
-
-          {activeSection === 'opensource' && (
-            <OpenSourceView
-              onSelectDiscovery={(id) => setSelectedDiscoveryId(id)}
-              searchFilter={search}
-            />
-          )}
-
-          {['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(activeSection) && (
-            <div className="space-y-6">
-              {sectionMeta && (
-                <div className="space-y-2">
-                  <h1 className="text-zinc-950 dark:text-zinc-50">{sectionMeta.title}</h1>
-                  <p className="text-sm text-zinc-700 dark:text-zinc-300">{sectionMeta.subtitle}</p>
-                </div>
-              )}
-
-              {/* Category Filter Pills */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" role="tablist" aria-label="Categories">
-                {[
-                  'All Categories',
-                  'Agentic Systems',
-                  'LLMs & Foundations',
-                  'Computer Vision & Multimodal',
-                  'Efficient Inference & Hardware',
-                  'Robotics & Embodied AI',
-                  'Developer Tools & Infra'
-                ].map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    role="tab"
-                    aria-selected={selectedCategory === c}
-                    onClick={() => {
-                      setLoading(true);
-                      setSelectedCategory(c);
-                      setPage(1);
-                    }}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                      selectedCategory === c
-                        ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-semibold'
-                        : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700'
-                    }`}
-                  >
-                    {c}
-                  </button>
-                ))}
-              </div>
-
-              {/* Error State with Retry Button */}
-              {error && (
-                <div role="alert" className="p-4 rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-950 dark:text-red-100 text-sm space-y-2">
-                  <p>{error}</p>
-                  <button
-                    type="button"
-                    onClick={loadDiscoveries}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-md bg-red-800 text-white hover:bg-red-900"
-                  >
-                    Retry
-                  </button>
-                </div>
-              )}
-
-              {/* Loading Skeleton Cards */}
-              {loading && !error && (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy="true" aria-label="Loading discoveries">
-                  {[1, 2, 3, 4, 5, 6].map((i) => (
-                    <div
-                      key={i}
-                      className="p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 animate-pulse space-y-4 h-48"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="h-4 w-20 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-                        <div className="h-4 w-12 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-                      </div>
-                      <div className="h-5 w-3/4 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-                      <div className="h-4 w-full bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-                      <div className="h-4 w-1/2 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Empty state */}
-              {!loading && !error && discoveries.length === 0 && (
-                <div className="text-center py-16 p-6 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300">
-                  <p className="text-base font-semibold text-zinc-950 dark:text-zinc-50">No records found</p>
-                  <p className="text-sm mt-2">Try broadening your search or run the pipeline to collect new discoveries.</p>
-                </div>
-              )}
-
-              {/* Cards Grid */}
-              {!loading && !error && discoveries.length > 0 && (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                    {discoveries.map((item) => (
-                      <DiscoveryCard
-                        key={item.id}
-                        discovery={item}
-                        onSelect={(d) => setSelectedDiscoveryId(d.id)}
-                        onToggleSave={handleToggleSave}
-                      />
-                    ))}
-                  </div>
-
-                  {/* Pagination */}
-                  {totalPages > 1 && (
-                    <nav aria-label="Pagination" className="flex items-center justify-between pt-4 border-t border-zinc-200 dark:border-zinc-800 text-sm">
-                      <span className="text-xs text-zinc-700 dark:text-zinc-300">
-                        Page {page} of {totalPages} ({totalDiscoveries} items)
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLoading(true);
-                            setPage((p) => Math.max(1, p - 1));
-                          }}
-                          disabled={page === 1}
-                          className="px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-zinc-100 disabled:bg-zinc-100 disabled:text-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-400 disabled:cursor-not-allowed hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                        >
-                          Previous
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLoading(true);
-                            setPage((p) => Math.min(totalPages, p + 1));
-                          }}
-                          disabled={page === totalPages}
-                          className="px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-900 dark:text-zinc-100 disabled:bg-zinc-100 disabled:text-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-400 disabled:cursor-not-allowed hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                        >
-                          Next
-                        </button>
-                      </div>
-                    </nav>
-                  )}
-                </>
-              )}
+          {/* Pipeline Run Status Feedback Line */}
+          {isScanning && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="bg-blue-50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-800 px-4 sm:px-6 py-2 text-xs text-blue-950 dark:text-blue-100 flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>
+                Pipeline running across sources (started at <strong>{scanStartTime}</strong>).
+              </span>
+              <span className="text-[var(--muted)]">
+                {remainingRunsToday} runs remaining today
+              </span>
             </div>
           )}
-        </main>
+
+          {/* Main Body */}
+          <main id="main-content" className="flex-1 p-4 sm:p-6 space-y-6 max-w-7xl w-full mx-auto">
+            {activeSection === 'problems' && (
+              <ProblemExplorerView
+                onSelectDiscovery={(id) => setSelectedDiscoveryId(id)}
+                onStatsUpdated={loadStats}
+                searchFilter={search}
+              />
+            )}
+
+            {activeSection === 'build-ideas' && (
+              <BuildOpportunitiesView
+                onSelectDiscovery={(id) => setSelectedDiscoveryId(id)}
+                searchFilter={search}
+              />
+            )}
+
+            {activeSection === 'opensource' && (
+              <OpenSourceView
+                onSelectDiscovery={(id) => setSelectedDiscoveryId(id)}
+                searchFilter={search}
+              />
+            )}
+
+            {['discoveries', 'github', 'reddit', 'x', 'trending', 'papers', 'saved'].includes(activeSection) && (
+              <div className="space-y-6">
+                {sectionMeta && (
+                  <div className="space-y-2">
+                    <h1 className="text-[var(--foreground)]">{sectionMeta.title}</h1>
+                    <p className="text-sm text-[var(--muted)]">{sectionMeta.subtitle}</p>
+                  </div>
+                )}
+
+                {/* Category Filter Pills */}
+                <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" role="tablist" aria-label="Categories">
+                  {[
+                    'All Categories',
+                    'Agentic Systems',
+                    'LLMs & Foundations',
+                    'Computer Vision & Multimodal',
+                    'Efficient Inference & Hardware',
+                    'Robotics & Embodied AI',
+                    'Developer Tools & Infra'
+                  ].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="tab"
+                      aria-selected={selectedCategory === c}
+                      onClick={() => {
+                        setLoading(true);
+                        setSelectedCategory(c);
+                        setPage(1);
+                      }}
+                      className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
+                        selectedCategory === c
+                          ? 'bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-950 font-semibold'
+                          : 'bg-zinc-100 dark:bg-zinc-900 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-800 border border-zinc-300 dark:border-zinc-700'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Error State with Retry Button */}
+                {error && (
+                  <div role="alert" className="p-4 rounded-md border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-950 dark:text-red-100 text-sm space-y-2">
+                    <p>{error}</p>
+                    <button
+                      type="button"
+                      onClick={loadDiscoveries}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-md bg-red-800 text-white hover:bg-red-900"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+
+                {/* Loading Skeleton Cards */}
+                {loading && !error && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy="true" aria-label="Loading discoveries">
+                    {[1, 2, 3, 4, 5, 6].map((i) => (
+                      <div
+                        key={i}
+                        className="p-4 rounded-lg border border-[var(--border)] bg-[var(--card)] animate-pulse space-y-4 h-48"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="h-4 w-20 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+                          <div className="h-4 w-12 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+                        </div>
+                        <div className="h-5 w-3/4 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+                        <div className="h-4 w-full bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+                        <div className="h-4 w-1/2 bg-zinc-200 dark:bg-zinc-800 rounded"></div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Empty state */}
+                {!loading && !error && discoveries.length === 0 && (
+                  <div className="text-center py-16 p-6 rounded-lg border border-dashed border-zinc-300 dark:border-zinc-700 text-[var(--muted)]">
+                    <p className="text-base font-semibold text-[var(--foreground)]">No records found</p>
+                    <p className="text-sm mt-2">Try broadening your search or run the pipeline to collect new discoveries.</p>
+                  </div>
+                )}
+
+                {/* Cards Grid */}
+                {!loading && !error && discoveries.length > 0 && (
+                  <>
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {discoveries.map((item) => (
+                        <DiscoveryCard
+                          key={item.id}
+                          discovery={item}
+                          onSelect={(d) => setSelectedDiscoveryId(d.id)}
+                          onToggleSave={handleToggleSave}
+                        />
+                      ))}
+                    </div>
+
+                    {/* Pagination */}
+                    {totalPages > 1 && (
+                      <nav aria-label="Pagination" className="flex items-center justify-between pt-4 border-t border-[var(--border)] text-sm">
+                        <span className="text-xs text-[var(--muted)]">
+                          Page {page} of {totalPages} ({totalDiscoveries} items)
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLoading(true);
+                              setPage((p) => Math.max(1, p - 1));
+                            }}
+                            disabled={page === 1}
+                            className="px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-[var(--background)] text-xs font-medium text-[var(--foreground)] disabled:bg-zinc-100 disabled:text-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-400 disabled:cursor-not-allowed hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                          >
+                            Previous
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLoading(true);
+                              setPage((p) => Math.min(totalPages, p + 1));
+                            }}
+                            disabled={page === totalPages}
+                            className="px-3 py-2 rounded-md border border-zinc-300 dark:border-zinc-700 bg-[var(--background)] text-xs font-medium text-[var(--foreground)] disabled:bg-zinc-100 disabled:text-zinc-600 dark:disabled:bg-zinc-900 dark:disabled:text-zinc-400 disabled:cursor-not-allowed hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </nav>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          </main>
+        </div>
       </div>
 
       {/* Discovery Detail Modal */}

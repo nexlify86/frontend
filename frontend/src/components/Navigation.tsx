@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Compass,
   Boxes,
@@ -41,16 +41,31 @@ export interface NavItemConfig {
 }
 
 interface NavigationProps {
+  id?: string;
   activeSection: string;
   onSelectSection: (sectionId: string) => void;
   stats?: DashboardStats | null;
+  isDesktop: boolean;
+  isDesktopOpen: boolean;
+  isMobileOpen: boolean;
+  onCloseMobile: () => void;
+  menuButtonRef: React.RefObject<HTMLButtonElement | null>;
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
+  id = 'primary-navigation',
   activeSection,
   onSelectSection,
-  stats
+  stats,
+  isDesktop,
+  isDesktopOpen,
+  isMobileOpen,
+  onCloseMobile,
+  menuButtonRef
 }) => {
+  const firstMobileLinkRef = useRef<HTMLButtonElement>(null);
+  const wasMobileOpenRef = useRef(false);
+
   const githubCount = stats?.sources_breakdown?.['github'] ?? null;
   const redditCount = stats?.sources_breakdown?.['reddit'] ?? null;
   const papersCount = stats?.sources_breakdown?.['arxiv'] ?? null;
@@ -120,122 +135,121 @@ export const Navigation: React.FC<NavigationProps> = ({
     }
   ];
 
+  // Focus first nav link when mobile overlay opens, return focus to menu button on close
+  useEffect(() => {
+    if (isMobileOpen) {
+      wasMobileOpenRef.current = true;
+      requestAnimationFrame(() => {
+        firstMobileLinkRef.current?.focus();
+      });
+    } else if (wasMobileOpenRef.current) {
+      wasMobileOpenRef.current = false;
+      requestAnimationFrame(() => {
+        menuButtonRef.current?.focus();
+      });
+    }
+  }, [isMobileOpen, menuButtonRef]);
+
+  // Close mobile overlay on Escape
+  useEffect(() => {
+    if (!isMobileOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onCloseMobile();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isMobileOpen, onCloseMobile]);
+
+  const renderNavList = (isMobile: boolean) => (
+    <div className="flex flex-col justify-between h-full">
+      <nav className="space-y-1" aria-label="Sections">
+        {navItems.map((item, idx) => {
+          const Icon = item.icon;
+          const isActive = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              ref={isMobile && idx === 0 ? firstMobileLinkRef : undefined}
+              type="button"
+              onClick={() => {
+                onSelectSection(item.id);
+                if (isMobile) {
+                  onCloseMobile();
+                }
+              }}
+              aria-current={isActive ? 'page' : undefined}
+              className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors text-left ${
+                isActive
+                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 font-semibold border border-blue-200 dark:border-blue-800'
+                  : 'text-[var(--foreground)] hover:bg-zinc-200/70 dark:hover:bg-zinc-800 border border-transparent'
+              }`}
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-700 dark:text-blue-300' : 'text-[var(--muted)]'}`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+
+              {item.count !== null && item.count !== undefined && (
+                <span
+                  className={`text-xs px-2 py-0.5 rounded font-mono ${
+                    isActive
+                      ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'
+                      : 'bg-zinc-200 dark:bg-zinc-800 text-[var(--foreground)]'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="pt-4 mt-4 border-t border-[var(--border)] space-y-2 px-1">
+        <div className="text-xs font-medium text-[var(--muted)]">Theme</div>
+        <ThemeToggle />
+      </div>
+    </div>
+  );
+
   return (
     <>
-      {/* Desktop Labeled Left Sidebar */}
-      <aside
-        aria-label="Primary Navigation"
-        className="hidden md:flex flex-col w-64 shrink-0 border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 min-h-screen p-4 justify-between"
-      >
-        <div className="space-y-6">
-          <div className="px-2 pt-2">
-            <p className="text-base font-bold text-zinc-950 dark:text-zinc-50 tracking-tight">
-              AI Knowledge Agent
-            </p>
-            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
-              Problem-Focused Research
-            </p>
-          </div>
-
-          <nav className="space-y-1" aria-label="Sections">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectSection(item.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors text-left ${
-                    isActive
-                      ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-800 dark:text-blue-200 font-semibold border border-blue-200 dark:border-blue-800'
-                      : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200/70 dark:hover:bg-zinc-900 border border-transparent'
-                  }`}
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-700 dark:text-blue-300' : 'text-zinc-600 dark:text-zinc-400'}`}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-
-                  {item.count !== null && item.count !== undefined && (
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded font-mono ${
-                        isActive
-                          ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'
-                          : 'bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* Theme Switcher */}
-        <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 space-y-2 px-1">
-          <div className="text-xs font-medium text-zinc-700 dark:text-zinc-300">Theme</div>
-          <ThemeToggle />
-        </div>
-      </aside>
-
-      {/* Mobile Compact Bar */}
-      <div
-        role="region"
-        aria-label="Mobile Navigation Bar"
-        className="md:hidden sticky top-0 z-40 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-200 dark:border-zinc-800"
-      >
-        <div className="flex items-center justify-between px-4 py-2 border-b border-zinc-200 dark:border-zinc-800">
-          <span className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
-            AI Knowledge Agent
-          </span>
-          <ThemeToggle />
-        </div>
-        <nav
-          aria-label="Mobile Sections"
-          className="px-4 py-2 overflow-x-auto scrollbar-none"
+      {/* Desktop Labeled Left Sidebar (visible by default, collapsible via menu button) */}
+      {isDesktop && isDesktopOpen && (
+        <aside
+          id={id}
+          aria-label="Primary Navigation"
+          className="hidden md:flex flex-col w-64 shrink-0 border-r border-[var(--border)] bg-[var(--card)] min-h-[calc(100vh-56px)] p-4"
         >
-          <div className="flex items-center gap-2 min-w-max">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeSection === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectSection(item.id)}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${
-                    isActive
-                      ? 'bg-blue-700 dark:bg-blue-600 text-white font-semibold'
-                      : 'text-zinc-800 dark:text-zinc-200 bg-zinc-200/80 dark:bg-zinc-800 hover:bg-zinc-300 dark:hover:bg-zinc-700'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{item.label}</span>
-                  {item.count !== null && item.count !== undefined && (
-                    <span
-                      className={`text-xs px-1.5 rounded font-mono ${
-                        isActive
-                          ? 'bg-blue-900 text-white'
-                          : 'bg-zinc-300 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      </div>
+          {renderNavList(false)}
+        </aside>
+      )}
+
+      {/* Mobile Overlay Navigation (hidden by default under 768px) */}
+      {!isDesktop && isMobileOpen && (
+        <div className="md:hidden fixed inset-x-0 top-14 bottom-0 z-50 flex" role="dialog" aria-modal="true" aria-label="Navigation menu">
+          {/* Outside click backdrop */}
+          <div
+            className="fixed inset-x-0 top-14 bottom-0 bg-black/60"
+            aria-hidden="true"
+            onClick={onCloseMobile}
+          />
+          {/* Overlay Drawer */}
+          <aside
+            id={id}
+            aria-label="Primary Navigation"
+            className="relative z-10 w-72 max-w-[85vw] h-full bg-[var(--background)] text-[var(--foreground)] border-r border-[var(--border)] p-4 overflow-y-auto"
+          >
+            {renderNavList(true)}
+          </aside>
+        </div>
+      )}
     </>
   );
 };
